@@ -1,3 +1,11 @@
+## Nookdeck 0.7.5
+
+Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
+
+### Fixed
+
+- **Windows: uninstalling stopped with "Unknown constant userprofile".** Updating kept the uninstaller of the first version you installed, so the fix in 0.7.2 never reached a PC that had been updated. Installing 0.7.5 replaces it, and Nookdeck then uninstalls normally from Settings > Apps.
+
 ## Nookdeck 0.7.4
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
