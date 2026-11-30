@@ -51,6 +51,9 @@ WizardStyle=modern
 CloseApplications=no
 RestartApplications=no
 UsePreviousAppDir=yes
+; Inno keeps the [Code] of the FIRST install in an appended unins000.dat, so a fixed uninstaller never reached people who
+; updated (0.7.4 still stopped on "Unknown constant userprofile" from 0.7.1's code). A fresh log carries this version's code.
+UninstallLogMode=overwrite
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -81,6 +84,11 @@ Filename: "{app}\Nookdeck.exe"; Parameters: "--updated"; Flags: nowait; Check: W
 var
   RemoveData: Boolean;
 
+function DataDir(): String;
+begin
+  Result := AddBackslash(GetEnv('USERPROFILE')) + '.nookdeck';
+end;
+
 function AgentPath(): String;
 begin
   Result := ExpandConstant('{localappdata}\Nookdeck\bin\nookdeck.exe');
@@ -109,7 +117,7 @@ begin
   Result := True;
   RemoveData := False;
   if not UninstallSilent then
-    RemoveData := MsgBox('Also delete your Nookdeck data (layout, paired phones, icons, sounds) in ' + ExpandConstant('{%USERPROFILE}\.nookdeck') + '?' + #13#10 + #13#10 +
+    RemoveData := MsgBox('Also delete your Nookdeck data (layout, paired phones, icons, sounds) in ' + DataDir() + '?' + #13#10 + #13#10 +
       'Choose No to keep it, for example to install Nookdeck again later.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
 
@@ -134,6 +142,6 @@ begin
   begin
     DelTree(ExpandConstant('{localappdata}\Nookdeck'), True, True, True);
     if RemoveData then
-      DelTree(ExpandConstant('{%USERPROFILE}\.nookdeck'), True, True, True);
+      DelTree(DataDir(), True, True, True);
   end;
 end;
