@@ -20,8 +20,11 @@ describe("hotkeyPlan", () => {
     expect(hotkeyPlan("numadd")[0]).toMatchObject({ keyCode: 69 });
     expect(hotkeyPlan("cmd+0")[0]).toMatchObject({ keyCode: 29, flags: MAC_FLAGS.cmd });
   });
-  test("plus is shift + the equals key; letters and F-keys map to ANSI codes", () => {
+  test("plus is shift + the equals key; shifted number-row symbols map to digit key codes + Shift; letters and F-keys map to ANSI codes", () => {
     expect(hotkeyPlan("cmd++")[0]).toMatchObject({ keyCode: 24, flags: MAC_FLAGS.cmd | MAC_FLAGS.shift });
+    for (const [sym, digit] of [["!", "1"], ["@", "2"], ["#", "3"], ["$", "4"], ["%", "5"], ["^", "6"], ["&", "7"], ["*", "8"], ["(", "9"], [")", "0"]] as const) {
+      expect(hotkeyPlan(`cmd+${sym}`)[0]).toEqual({ keyCode: MAC_KEY_CODES[digit], down: true, flags: MAC_FLAGS.cmd | MAC_FLAGS.shift });
+    }
     expect(hotkeyPlan("cmd+c")[0]!.keyCode).toBe(8);
     for (let i = 1; i <= 12; i++) expect(MAC_KEY_CODES[`f${i}`]).toBeNumber();
     expect(new Set(Object.values(MAC_KEY_CODES)).size).toBe(Object.values(MAC_KEY_CODES).length); // no two keys share a code

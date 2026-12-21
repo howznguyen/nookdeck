@@ -20,8 +20,11 @@ export const MAC_KEY_CODES: Record<string, number> = {
   n: 45, m: 46, ".": 47, "`": 50,
 };
 
-/** Characters that need Shift on top of a base key (US layout): "+" is Shift+"=". */
-const SHIFTED: Record<string, string> = { "+": "=", "_": "-", "{": "[", "}": "]", ":": ";", "\"": "'", "<": ",", ">": ".", "?": "/", "|": "\\", "~": "`" };
+/** Characters that need Shift on top of a base key (US layout): "+" is Shift+"=", "!" is Shift+"1". */
+const SHIFTED: Record<string, string> = {
+  "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
+  "+": "=", "_": "-", "{": "[", "}": "]", ":": ";", "\"": "'", "<": ",", ">": ".", "?": "/", "|": "\\", "~": "`",
+};
 
 /** CGEventFlags masks. */
 export const MAC_FLAGS = { shift: 0x20000, ctrl: 0x40000, alt: 0x80000, cmd: 0x100000 } as const;
