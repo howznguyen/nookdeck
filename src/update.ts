@@ -293,26 +293,64 @@ export async function runUpdate(o: UpdateOptions = {}): Promise<UpdateResult> {
 
 // ---------- GET /api/update: a cached, switch-off-able check ----------
 
-export interface UpdateInfo { current: string; latest: string | null; available: boolean; checkedAt: number | null; enabled: boolean; error?: string }
+export const MAX_RELEASE_NOTES_CHARS = 4000;
+
+function normalizeNotes(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.length <= MAX_RELEASE_NOTES_CHARS) return trimmed;
+  return `${trimmed.slice(0, MAX_RELEASE_NOTES_CHARS - 3).trimEnd()}...`;
+}
+
+/** Fetches the Markdown release body for a tag from GitHub; returns undefined cleanly on any error or empty body. */
+export async function releaseNotes(tag: string, o: LookupOptions = {}): Promise<string | undefined> {
+  const f = o.fetch ?? fetch;
+  const api = (o.apiUrl ?? process.env.NOOKDECK_API_URL ?? "https://api.github.com").replace(/\/+$/, "");
+  try {
+    const r = await f(`${api}/repos/${REPO}/releases/tags/${encodeURIComponent(tag)}`, {
+      headers: { accept: "application/vnd.github+json", "user-agent": "nookdeck-update" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!r.ok) return undefined;
+    return normalizeNotes(((await r.json()) as { body?: unknown } | null)?.body);
+  } catch {
+    return undefined;
+  }
+}
+
+export interface UpdateInfo { current: string; latest: string | null; available: boolean; checkedAt: number | null; enabled: boolean; notes?: string; error?: string }
 export const UPDATE_TTL_MS = 24 * 3600_000;
 
 /** One release lookup per day (also when it failed), never when switched off, never more than one in flight. */
 export class UpdateChecker {
-  private cache: { at: number; latest: string | null; error?: string } | null = null;
+  private cache: { at: number; latest: string | null; notes?: string; error?: string } | null = null;
   private inflight: Promise<void> | null = null;
-  constructor(private o: { latest?: () => Promise<string>; now?: () => number; current?: () => string } = {}) {}
+  constructor(private o: { latest?: () => Promise<string>; notes?: (tag: string) => Promise<string | undefined>; now?: () => number; current?: () => string } = {}) {}
   async get(enabled: boolean, force = false): Promise<UpdateInfo> {
     const current = this.o.current?.() ?? currentVersion();
     const now = (this.o.now ?? Date.now)();
     if (!enabled) return { current, latest: null, available: false, checkedAt: null, enabled: false };
     if (force || !this.cache || now - this.cache.at >= UPDATE_TTL_MS) {
       this.inflight ??= (async () => {
-        try { this.cache = { at: now, latest: bare(await (this.o.latest ?? (() => latestTag({ retrySeconds: 1 })))()) }; }
-        catch (e: any) { this.cache = { at: now, latest: this.cache?.latest ?? null, error: String(e?.message ?? e).slice(0, 120) }; }
+        try {
+          const latest = bare(await (this.o.latest ?? (() => latestTag({ retrySeconds: 1 })))());
+          let notes: string | undefined;
+          if (cmpVersions(latest, current) > 0) {
+            const readNotes = this.o.notes ?? (this.o.latest ? undefined : (tag: string) => releaseNotes(tag));
+            if (readNotes) {
+              try { notes = normalizeNotes(await readNotes(`v${latest}`)); } catch { notes = undefined; }
+            }
+          }
+          this.cache = { at: now, latest, ...(notes ? { notes } : {}) };
+        } catch (e: any) {
+          this.cache = { at: now, latest: this.cache?.latest ?? null, ...(this.cache?.notes ? { notes: this.cache.notes } : {}), error: String(e?.message ?? e).slice(0, 120) };
+        }
       })().finally(() => { this.inflight = null; });
       await this.inflight;
     }
     const c = this.cache!;
-    return { current, latest: c.latest, available: !!c.latest && cmpVersions(c.latest, current) > 0, checkedAt: c.at, enabled: true, ...(c.error ? { error: c.error } : {}) };
+    const available = !!c.latest && cmpVersions(c.latest, current) > 0;
+    return { current, latest: c.latest, available, checkedAt: c.at, enabled: true, ...(available && c.notes ? { notes: c.notes } : {}), ...(c.error ? { error: c.error } : {}) };
   }
 }

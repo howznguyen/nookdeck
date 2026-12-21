@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assetName, bare, cmpVersions, hasStableSignature, latestTag, readRelease, runUpdate, UpdateChecker } from "../src/update";
+import { assetName, bare, cmpVersions, hasStableSignature, latestTag, MAX_RELEASE_NOTES_CHARS, readRelease, releaseNotes, runUpdate, UpdateChecker } from "../src/update";
 import { explainBusyPort } from "../src/busy";
 import { defaultLayout } from "../src/config";
 
@@ -159,6 +159,34 @@ describe.skipIf(win)("nookdeck update against a fake release folder", () => {
 });
 const statOk = (f: string) => (require("node:fs").statSync(f).mode & 0o111) !== 0;
 
+describe("releaseNotes", () => {
+  test("fetches and trims the release body for a tag and caps long notes", async () => {
+    const urls: string[] = [];
+    const f = (async (u: unknown) => {
+      urls.push(String(u));
+      if (String(u).endsWith("/releases/tags/v0.8.0")) {
+        return new Response(JSON.stringify({ body: "  ## Added\n- Changelog preview  \n" }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ body: "a".repeat(MAX_RELEASE_NOTES_CHARS + 500) }), { status: 200 });
+    }) as any;
+    expect(await releaseNotes("v0.8.0", { fetch: f, apiUrl: "https://api.example.test" })).toBe("## Added\n- Changelog preview");
+    expect(urls[0]).toBe("https://api.example.test/repos/howznguyen/nookdeck/releases/tags/v0.8.0");
+    const long = await releaseNotes("v0.8.1", { fetch: f, apiUrl: "https://api.example.test" });
+    expect(long).toBeDefined();
+    expect(long!.length).toBeLessThanOrEqual(MAX_RELEASE_NOTES_CHARS);
+    expect(long!.endsWith("...")).toBe(true);
+  });
+
+  test("returns undefined cleanly on non-OK status, empty body, or network failure", async () => {
+    const httpErr = (async () => new Response("nope", { status: 404 })) as any;
+    const emptyBody = (async () => new Response(JSON.stringify({ body: "   \n " }), { status: 200 })) as any;
+    const netErr = (async () => { throw new Error("network down"); }) as any;
+    expect(await releaseNotes("v0.8.0", { fetch: httpErr })).toBeUndefined();
+    expect(await releaseNotes("v0.8.0", { fetch: emptyBody })).toBeUndefined();
+    expect(await releaseNotes("v0.8.0", { fetch: netErr })).toBeUndefined();
+  });
+});
+
 describe("UpdateChecker", () => {
   test("one lookup a day (failures too), off means no lookup, refresh forces", async () => {
     let n = 0, t = 1_000_000, fail = false;
@@ -176,34 +204,104 @@ describe("UpdateChecker", () => {
     const same = new UpdateChecker({ latest: async () => "0.1.1", current: () => "0.1.1" });
     expect((await same.get(true)).available).toBe(false);
   });
+
+  test("fetches and caches notes only when an update is available", async () => {
+    let notesCalls = 0;
+    const seenTags: string[] = [];
+    let t = 5_000_000;
+    const c = new UpdateChecker({
+      latest: async () => "v0.8.0",
+      notes: async (tag) => { notesCalls++; seenTags.push(tag); return "  ## What's new\n- Inline changelog  "; },
+      now: () => t,
+      current: () => "0.7.13",
+    });
+    const first = await c.get(true);
+    expect(first).toEqual({
+      current: "0.7.13",
+      latest: "0.8.0",
+      available: true,
+      checkedAt: 5_000_000,
+      enabled: true,
+      notes: "## What's new\n- Inline changelog",
+    });
+    expect(notesCalls).toBe(1);
+    expect(seenTags).toEqual(["v0.8.0"]);
+    // Cached within TTL: does not re-fetch notes
+    t += 3600_000;
+    const cached = await c.get(true);
+    expect(cached.notes).toBe("## What's new\n- Inline changelog");
+    expect(notesCalls).toBe(1);
+  });
+
+  test("omits notes and skips notes fetch when already up to date or disabled", async () => {
+    let notesCalls = 0;
+    const upToDate = new UpdateChecker({
+      latest: async () => "v0.7.13",
+      notes: async () => { notesCalls++; return "should not fetch"; },
+      current: () => "0.7.13",
+    });
+    expect(await upToDate.get(false)).toEqual({ current: "0.7.13", latest: null, available: false, checkedAt: null, enabled: false });
+    const res = await upToDate.get(true);
+    expect(res.available).toBe(false);
+    expect(res.notes).toBeUndefined();
+    expect(notesCalls).toBe(0);
+  });
+
+  test("handles missing or failing notes fetch gracefully without failing the update check", async () => {
+    const missing = new UpdateChecker({
+      latest: async () => "v0.8.0",
+      notes: async () => undefined,
+      current: () => "0.7.13",
+    });
+    const r1 = await missing.get(true);
+    expect(r1).toMatchObject({ latest: "0.8.0", available: true, enabled: true });
+    expect(r1.notes).toBeUndefined();
+    expect(r1.error).toBeUndefined();
+
+    const failing = new UpdateChecker({
+      latest: async () => "v0.8.0",
+      notes: async () => { throw new Error("rate limited"); },
+      current: () => "0.7.13",
+    });
+    const r2 = await failing.get(true);
+    expect(r2).toMatchObject({ latest: "0.8.0", available: true, enabled: true });
+    expect(r2.notes).toBeUndefined();
+    expect(r2.error).toBeUndefined();
+  });
 });
 
 describe("GET /api/update", () => {
   let app: Awaited<ReturnType<typeof import("../src/server").startServer>>;
-  let base: string, looked = 0;
+  let base: string, looked = 0, notesLooked = 0;
   const dir = tmp();
   beforeAll(async () => {
     const { startServer } = await import("../src/server");
     const q = (id: string) => ({ id, name: id, windows: [], updatedAt: 1 });
     app = await startServer({
       port: 0, pin: "777777", hostName: async () => "h", hookSecret: "sec", webhookKeyFile: join(dir, "wk"), layoutHistoryDir: join(dir, "hist"),
-      updateChecker: new UpdateChecker({ latest: async () => { looked++; return "v99.0.0"; } }),
+      updateChecker: new UpdateChecker({
+        latest: async () => { looked++; return "v99.0.0"; },
+        notes: async () => { notesLooked++; return "## Highlights\n- Changelog preview"; },
+      }),
       deps: { runAction: async () => {}, startStats: () => () => {}, setVolume: async () => {}, readVolume: async () => null },
       aiSources: { claude: async () => q("claude"), codex: async () => q("codex"), antigravity: async () => q("antigravity"), sessions: async () => [] } as any,
     } as any);
     base = `http://localhost:${app.port}`;
   });
   afterAll(() => app?.stop());
-  test("shape; cached; switched off by theme.updateCheck=false (no lookup)", async () => {
+  test("shape; cached with notes; switched off by theme.updateCheck=false (no lookup)", async () => {
     const j = (await (await fetch(base + "/api/update")).json()) as any;
-    expect(j).toMatchObject({ latest: "99.0.0", available: true, enabled: true });
+    expect(j).toMatchObject({ latest: "99.0.0", available: true, enabled: true, notes: "## Highlights\n- Changelog preview" });
     expect(typeof j.current).toBe("string");
     expect(typeof j.checkedAt).toBe("number");
-    await fetch(base + "/api/update"); expect(looked).toBe(1);
+    await fetch(base + "/api/update"); expect(looked).toBe(1); expect(notesLooked).toBe(1);
     const layout = { ...defaultLayout(), theme: { ...(defaultLayout().theme ?? {}), updateCheck: false } };
     expect((await fetch(`${base}/api/layout`, { method: "PUT", body: JSON.stringify(layout) })).status).toBe(200);
-    expect(await (await fetch(base + "/api/update")).json()).toMatchObject({ latest: null, available: false, checkedAt: null, enabled: false });
+    const off = (await (await fetch(base + "/api/update")).json()) as any;
+    expect(off).toMatchObject({ latest: null, available: false, checkedAt: null, enabled: false });
+    expect(off.notes).toBeUndefined();
     expect(looked).toBe(1);
+    expect(notesLooked).toBe(1);
   });
 });
 

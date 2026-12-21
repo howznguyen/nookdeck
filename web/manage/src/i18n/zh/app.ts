@@ -197,6 +197,8 @@ export const ZH_APP: Record<string, string> = {
   "You have {v}.": "当前版本为 {v}。",
   "Copy the update command": "复制更新命令",
   "Release notes": "发行说明",
+  "What's new": "更新内容",
+  "Hide notes": "隐藏说明",
   "Dismiss": "忽略",
   "Updates": "更新",
   "Looks for a newer Nookdeck release on GitHub. Nothing is installed automatically.": "在 GitHub 上查找更新的 Nookdeck 版本。不会自动安装任何内容。",

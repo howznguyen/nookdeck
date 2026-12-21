@@ -424,7 +424,7 @@ export const api = {
   },
   getUpdate: async (): Promise<UpdateInfo> => {
     const o = rec(await request<unknown>("/api/update"));
-    return { current: str(o.current) ?? "", latest: str(o.latest) ?? null, available: o.available === true, checkedAt: typeof o.checkedAt === "number" ? o.checkedAt : null, enabled: o.enabled !== false, error: str(o.error) };
+    return { current: str(o.current) ?? "", latest: str(o.latest) ?? null, available: o.available === true, checkedAt: typeof o.checkedAt === "number" ? o.checkedAt : null, enabled: o.enabled !== false, notes: str(o.notes), error: str(o.error) };
   },
   /** `fresh`: run the checks now instead of the agent's answer from the last 30 s (opening the page, "check again"). */
   getDoctor: async (fresh = false): Promise<DoctorItem[]> => {

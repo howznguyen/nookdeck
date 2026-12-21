@@ -463,6 +463,7 @@ export interface UpdateInfo {
   available: boolean;
   checkedAt: number | null;
   enabled: boolean;
+  notes?: string;
   error?: string;
 }
 

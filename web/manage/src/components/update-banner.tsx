@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { IconCheck as Check, IconCopy as Copy, IconExternalLink as Link, IconX as X } from "@tabler/icons-react";
+import { IconCheck as Check, IconChevronDown as ChevronDown, IconCopy as Copy, IconExternalLink as Link, IconX as X } from "@tabler/icons-react";
 import { api } from "@/api";
+import { Markdown } from "@/components/markdown";
+import { Button } from "@/components/ui/knowns/button";
+import { Card, CardContent } from "@/components/ui/knowns/card";
 import { t, useLanguage } from "@/lib/i18n";
 import type { UpdateInfo } from "@/types";
 
@@ -15,6 +18,7 @@ export function UpdateBanner({ repo, enabled }: { repo: string; enabled: boolean
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [gone, setGone] = useState<string | null>(read);
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!enabled) { setInfo(null); return; }
     let live = true;
@@ -23,6 +27,7 @@ export function UpdateBanner({ repo, enabled }: { repo: string; enabled: boolean
   }, [enabled]);
   if (!enabled || !info?.available || !info.latest || gone === info.latest) return null;
   const latest = info.latest.replace(/^v/, "");
+  const notes = info.notes?.trim();
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(COMMAND);
@@ -31,19 +36,39 @@ export function UpdateBanner({ repo, enabled }: { repo: string; enabled: boolean
     } catch { /* clipboard blocked: the command is shown, copy it by hand */ }
   };
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-primary/40 bg-primary/10 px-3.5 py-2.5 text-[13px]">
-      <span className="font-medium">{t("Nookdeck {v} is available", { v: latest })}</span>
-      <span className="text-muted-foreground">{t("You have {v}.", { v: info.current })}</span>
-      <button type="button" onClick={() => void copy()} title={t("Copy the update command")} className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 font-mono text-[12px] transition-colors hover:bg-muted">
-        {copied ? <Check className="size-3.5 text-primary" /> : <Copy className="size-3.5" />}
-        {COMMAND}
-      </button>
-      <a href={`${repo}/releases/tag/v${latest}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-        {t("Release notes")} <Link className="size-3.5" />
-      </a>
-      <button type="button" aria-label={t("Dismiss")} title={t("Dismiss")} className="ml-auto grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted" onClick={() => { try { localStorage.setItem(KEY, info.latest!); } catch { /* ignore */ } setGone(info.latest); }}>
-        <X className="size-4" />
-      </button>
+    <div role="status" className="flex flex-col gap-2.5 rounded-xl border border-primary/40 bg-primary/10 px-3.5 py-2.5 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="font-medium">{t("Nookdeck {v} is available", { v: latest })}</span>
+        <span className="text-muted-foreground">{t("You have {v}.", { v: info.current })}</span>
+        <button type="button" onClick={() => void copy()} title={t("Copy the update command")} className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 font-mono text-[12px] transition-colors hover:bg-muted">
+          {copied ? <Check className="size-3.5 text-primary" /> : <Copy className="size-3.5" />}
+          {COMMAND}
+        </button>
+        {notes && (
+          <Button
+            size="xs"
+            variant="secondary"
+            aria-expanded={open}
+            iconRight={<ChevronDown className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? t("Hide notes") : t("What's new")}
+          </Button>
+        )}
+        <a href={`${repo}/releases/tag/v${latest}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+          {t("Release notes")} <Link className="size-3.5" />
+        </a>
+        <button type="button" aria-label={t("Dismiss")} title={t("Dismiss")} className="ml-auto grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted" onClick={() => { try { localStorage.setItem(KEY, info.latest!); } catch { /* ignore */ } setGone(info.latest); }}>
+          <X className="size-4" />
+        </button>
+      </div>
+      {notes && open && (
+        <Card className="rounded-lg border-border/80 bg-card/95 shadow-none">
+          <CardContent className="max-h-72 overflow-y-auto px-3.5 py-3">
+            <Markdown source={notes} />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

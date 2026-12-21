@@ -197,6 +197,8 @@ export const VI_APP: Record<string, string> = {
   "You have {v}.": "Bạn đang dùng {v}.",
   "Copy the update command": "Sao chép lệnh cập nhật",
   "Release notes": "Ghi chú phát hành",
+  "What's new": "Có gì mới",
+  "Hide notes": "Ẩn ghi chú",
   "Dismiss": "Đóng",
   "Updates": "Cập nhật",
   "Looks for a newer Nookdeck release on GitHub. Nothing is installed automatically.": "Tìm bản Nookdeck mới trên GitHub. Không có gì được cài tự động.",

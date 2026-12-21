@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { IconCheck as Check, IconCoffee as Coffee, IconCopy as Copy, IconExternalLink as Link, IconStar as Star } from "@tabler/icons-react";
+import { IconCheck as Check, IconChevronDown as ChevronDown, IconCoffee as Coffee, IconCopy as Copy, IconExternalLink as Link, IconStar as Star } from "@tabler/icons-react";
 import { api } from "@/api";
+import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/knowns/button";
 import { Card, CardContent } from "@/components/ui/knowns/card";
 import { aboutLine, osName } from "@/lib/about";
@@ -20,12 +21,15 @@ export function AboutCard({ about }: { about: About | null }) {
   const [upd, setUpd] = useState<UpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const check = async () => {
     setChecking(true); setFailed(false);
     try { setUpd(await api.getUpdate()); } catch { setFailed(true); } finally { setChecking(false); }
   };
   useEffect(() => { void check(); }, []);
   if (!about) return null;
+  const latest = upd?.latest?.replace(/^v/, "");
+  const notes = upd?.available && latest ? upd.notes?.trim() : undefined;
   const rows: [string, string | undefined][] = [
     [t("Version"), about.version],
     [t("Commit"), about.commit],
@@ -58,10 +62,35 @@ export function AboutCard({ about }: { about: About | null }) {
             <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="font-mono text-xs">{v}</dd></div>
           ))}
         </dl>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
-          <span className="text-muted-foreground">{t("Updates")}</span>
-          <span>{failed || upd?.error ? t("Could not check for updates.") : !upd ? t("Checking...") : upd.available && upd.latest ? t("Nookdeck {v} is available", { v: upd.latest.replace(/^v/, "") }) : t("You are up to date.")}</span>
-          <Button size="xs" variant="secondary" loading={checking} onClick={() => void check()}>{t("Check for updates")}</Button>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+            <span className="text-muted-foreground">{t("Updates")}</span>
+            <span>{failed || upd?.error ? t("Could not check for updates.") : !upd ? t("Checking...") : upd.available && latest ? t("Nookdeck {v} is available", { v: latest }) : t("You are up to date.")}</span>
+            <Button size="xs" variant="secondary" loading={checking} onClick={() => void check()}>{t("Check for updates")}</Button>
+            {notes && (
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-expanded={showNotes}
+                iconRight={<ChevronDown className={`transition-transform duration-150 motion-reduce:transition-none ${showNotes ? "rotate-180" : ""}`} />}
+                onClick={() => setShowNotes((v) => !v)}
+              >
+                {showNotes ? t("Hide notes") : t("What's new")}
+              </Button>
+            )}
+          </div>
+          {notes && showNotes && (
+            <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 px-3.5 py-3">
+              <div className="max-h-72 overflow-y-auto">
+                <Markdown source={notes} />
+              </div>
+              <div className="border-t pt-2">
+                <a href={`${about.repo}/releases/tag/v${latest}`} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">
+                  {t("Release notes")} <Link className="size-3.5" />
+                </a>
+              </div>
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1.5">
           {([[t("Star on GitHub"), GITHUB_URL, Star], [t("Support on Ko-fi"), KOFI_URL, Coffee]] as const).map(([label, href, Icon]) => (

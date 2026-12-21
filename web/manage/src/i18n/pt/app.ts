@@ -193,6 +193,8 @@ export const PT_APP: Record<string, string> = {
   "You have {v}.": "Você tem a {v}.",
   "Copy the update command": "Copiar o comando de atualização",
   "Release notes": "Notas da versão",
+  "What's new": "Novidades",
+  "Hide notes": "Ocultar notas",
   "Dismiss": "Dispensar",
   "Updates": "Atualizações",
   "Looks for a newer Nookdeck release on GitHub. Nothing is installed automatically.": "Procura uma versão mais nova do Nookdeck no GitHub. Nada é instalado automaticamente.",
