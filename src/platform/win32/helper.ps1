@@ -26,11 +26,97 @@ namespace PD {
     int GetChannelVolumeLevel(uint ch, out float l); int GetChannelVolumeLevelScalar(uint ch, out float l);
     int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid c); int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
   }
+  [StructLayout(LayoutKind.Sequential)] struct PROPERTYKEY { public Guid fmtid; public uint pid; }
+  [StructLayout(LayoutKind.Sequential)] struct PROPVARIANT { public ushort vt, r1, r2, r3; public IntPtr p1, p2; }
+  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IPropertyStore {
+    int GetCount(out uint c);
+    int GetAt(uint i, out PROPERTYKEY k);
+    int GetValue(ref PROPERTYKEY k, out PROPVARIANT v);
+  }
   [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IMMDevice { int Activate(ref Guid id, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+  interface IMMDevice {
+    int Activate(ref Guid id, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+    int OpenPropertyStore(int access, out IPropertyStore props);
+    int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    int GetState(out uint state);
+  }
+  [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMDeviceCollection {
+    int GetCount(out uint c);
+    int Item(uint i, out IMMDevice dev);
+  }
   [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IMMDeviceEnumerator { int EnumAudioEndpoints(int f, int s, out IntPtr d); int GetDefaultAudioEndpoint(int f, int r, out IMMDevice d); }
+  interface IMMDeviceEnumerator { int EnumAudioEndpoints(int f, int s, out IMMDeviceCollection d); int GetDefaultAudioEndpoint(int f, int r, out IMMDevice d); }
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCom {}
+  [ComImport, Guid("F8679F50-850A-41CF-9C72-430F290290C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IPolicyConfig {
+    int GetMixFormat(string id, out IntPtr p);
+    int GetDeviceFormat(string id, int def, out IntPtr p);
+    int ResetDeviceFormat(string id);
+    int SetDeviceFormat(string id, IntPtr a, IntPtr b);
+    int GetProcessingPeriod(string id, int def, out long a, out long b);
+    int SetProcessingPeriod(string id, ref long a);
+    int GetShareMode(string id, IntPtr m);
+    int SetShareMode(string id, IntPtr m);
+    int GetPropertyValue(string id, ref PROPERTYKEY k, out PROPVARIANT v);
+    int SetPropertyValue(string id, ref PROPERTYKEY k, ref PROPVARIANT v);
+    int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string id, int role);
+    int SetEndpointVisibility(string id, [MarshalAs(UnmanagedType.Bool)] bool visible);
+  }
+  [ComImport, Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9")] class PolicyConfigClientCom {}
+
+  public static class AudioDevices {
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT p);
+    static readonly PROPERTYKEY PKEY_FriendlyName = new PROPERTYKEY { fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), pid = 14 };
+
+    static string FriendlyName(IMMDevice dev) {
+      try {
+        IPropertyStore store;
+        if (dev.OpenPropertyStore(0, out store) != 0 || store == null) return "";
+        PROPERTYKEY k = PKEY_FriendlyName;
+        PROPVARIANT v;
+        if (store.GetValue(ref k, out v) != 0) return "";
+        try { return v.vt == 31 && v.p1 != IntPtr.Zero ? (Marshal.PtrToStringUni(v.p1) ?? "") : ""; }
+        finally { PropVariantClear(ref v); }
+      } catch { return ""; }
+    }
+
+    static void Collect(IMMDeviceEnumerator e, int flow, string kind, List<string> rows) {
+      string defId = "";
+      try { IMMDevice def; if (e.GetDefaultAudioEndpoint(flow, 0, out def) == 0 && def != null) def.GetId(out defId); } catch { }
+      IMMDeviceCollection col;
+      if (e.EnumAudioEndpoints(flow, 1 /* ACTIVE */, out col) != 0 || col == null) return;
+      uint n;
+      if (col.GetCount(out n) != 0) return;
+      for (uint i = 0; i < n; i++) {
+        IMMDevice dev;
+        if (col.Item(i, out dev) != 0 || dev == null) continue;
+        string id;
+        if (dev.GetId(out id) != 0 || string.IsNullOrEmpty(id)) continue;
+        string name = FriendlyName(dev);
+        if (string.IsNullOrEmpty(name)) name = id;
+        string isDef = string.Equals(id, defId, StringComparison.OrdinalIgnoreCase) ? "1" : "0";
+        rows.Add(kind + "|" + isDef + "|" + id + "|" + name);
+      }
+    }
+
+    public static string[] List() {
+      var rows = new List<string>();
+      var e = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+      Collect(e, 0 /* eRender */, "output", rows);
+      Collect(e, 1 /* eCapture */, "input", rows);
+      return rows.ToArray();
+    }
+
+    public static void SetDefault(string id) {
+      if (string.IsNullOrEmpty(id)) throw new ArgumentException("audio device id is required");
+      var cfg = (IPolicyConfig)(new PolicyConfigClientCom());
+      Marshal.ThrowExceptionForHR(cfg.SetDefaultEndpoint(id, 0));
+      try { cfg.SetDefaultEndpoint(id, 1); } catch { }
+      try { cfg.SetDefaultEndpoint(id, 2); } catch { }
+    }
+  }
 
   public static class Audio {
     // 0x80070490 (ELEMENT_NOT_FOUND) = no default playback device (a server, a CI runner, an unplugged headset)
@@ -295,6 +381,21 @@ function Cmd-MicSet($a) {
   [PD.Mic]::SetMute([bool]$a.muted)
   $true
 }
+function Cmd-AudioList {
+  $list = @()
+  foreach ($row in [PD.AudioDevices]::List()) {
+    $p = $row.Split('|', 4)
+    if ($p.Length -lt 4) { continue }
+    $list += @{ kind = [string]$p[0]; isDefault = ($p[1] -eq '1'); id = [string]$p[2]; name = [string]$p[3] }
+  }
+  , $list
+}
+function Cmd-AudioSet($a) {
+  $id = [string]$a.id
+  if (-not $id) { throw "audio device id is required" }
+  [PD.AudioDevices]::SetDefault($id)
+  $true
+}
 function Cmd-FrontApp {
   $i = [PD.Win]::FrontInfo()
   if (-not $i) { return $null }
@@ -516,6 +617,8 @@ function Handle($req) {
     'av.usage' { return Cmd-AvUsage }
     'mic.get' { return Cmd-MicGet }
     'mic.set' { return Cmd-MicSet $req }
+    'audio-list' { return Cmd-AudioList }
+    'audio-set' { return Cmd-AudioSet $req }
     'front.app' { return Cmd-FrontApp }
     default { throw ('unknown command ' + $req.cmd) }
   }

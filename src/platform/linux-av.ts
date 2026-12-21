@@ -8,6 +8,7 @@
  * Nothing here records or opens a device.
  */
 import { readdir, readlink, readFile } from "node:fs/promises";
+import type { AudioDevice, AudioTransport } from "./types";
 
 export interface SourceOutput { index: number; source: number; corked: boolean; app: string; pid?: number }
 
@@ -60,6 +61,58 @@ export const PACTL_SHORT_SOURCES = ["pactl", "list", "short", "sources"];
 export const pactlSourceMuteCommand = (muted: boolean) => ["pactl", "set-source-mute", "@DEFAULT_SOURCE@", muted ? "1" : "0"];
 export const PACTL_GET_SOURCE_MUTE = ["pactl", "get-source-mute", "@DEFAULT_SOURCE@"];
 export const PACTL_GET_SOURCE_VOLUME = ["pactl", "get-source-volume", "@DEFAULT_SOURCE@"];
+export const PACTL_LIST_SINKS = ["pactl", "list", "sinks"];
+export const PACTL_LIST_SOURCES = ["pactl", "list", "sources"];
+export const PACTL_GET_DEFAULT_SINK = ["pactl", "get-default-sink"];
+export const PACTL_GET_DEFAULT_SOURCE = ["pactl", "get-default-source"];
+export const PACTL_INFO = ["pactl", "info"];
+export const pactlSetDefaultCommand = (kind: "output" | "input", id: string) => [
+  "pactl",
+  kind === "output" ? "set-default-sink" : "set-default-source",
+  id,
+];
+
+/** Infers a transport hint from PulseAudio/PipeWire device metadata or names. */
+export function inferLinuxAudioTransport(text: string): AudioTransport {
+  const lc = text.toLowerCase();
+  if (/bluez|bluetooth/.test(lc)) return "bluetooth";
+  if (/\busb\b|usb[-_.]/.test(lc)) return "usb";
+  if (/hdmi|displayport/.test(lc)) return "hdmi";
+  if (/virtual|null|loopback|echo[-_]?cancel|dummy/.test(lc)) return "virtual";
+  if (/\bpci\b|pci[-_.]|built[- ]?in|internal|hda|analog-stereo/.test(lc)) return "builtin";
+  return "other";
+}
+
+/** Parses `pactl info` for fallback default sink and source names on older PulseAudio versions. */
+export function parsePactlInfoDefaults(text: string): { sink: string; source: string } {
+  const sink = /^\s*Default Sink:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? "";
+  const source = /^\s*Default Source:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? "";
+  return { sink, source };
+}
+
+/** Parses `pactl list sinks` or `pactl list sources`. Skips `.monitor` sources when kind is "input". */
+export function parsePactlDevices(text: string, kind: "output" | "input", defaultName?: string): AudioDevice[] {
+  const out: AudioDevice[] = [];
+  const def = (defaultName ?? "").trim();
+  for (const block of text.split(/^(?:Sink|Source) #/m).slice(1)) {
+    const id = /^\s*Name:\s*(.+)$/m.exec(block)?.[1]?.trim() ?? "";
+    if (!id) continue;
+    if (kind === "input" && id.endsWith(".monitor")) continue;
+    const desc = /^\s*Description:\s*(.+)$/m.exec(block)?.[1]?.trim() ?? "";
+    const bus = /^\s*device\.bus\s*=\s*"([^"]*)"/m.exec(block)?.[1] ?? "";
+    const api = /^\s*device\.api\s*=\s*"([^"]*)"/m.exec(block)?.[1] ?? "";
+    const form = /^\s*device\.form_factor\s*=\s*"([^"]*)"/m.exec(block)?.[1] ?? "";
+    const transport = inferLinuxAudioTransport(`${id} ${desc} ${bus} ${api} ${form}`);
+    out.push({
+      id,
+      name: desc || id,
+      kind,
+      isDefault: !!def && id === def,
+      transport,
+    });
+  }
+  return out;
+}
 
 export interface ProcFs {
   readdir(p: string): Promise<string[]>;

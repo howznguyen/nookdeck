@@ -7,7 +7,7 @@ import { runCapture } from "./exec";
 import { WinHelper } from "./win32/helper";
 import { idleSeconds as realIdle, realCredApi, sendInput, vkScan, type CredApi } from "./win32/ffi";
 import { hotkeyEvents, mediaEvents, printScreenEvents, typeEvents, volumeKeyEvents, type KeyEvent, type VkScan } from "./win32/keys";
-import type { AppCatalog, Platform, SecretStore } from "./types";
+import type { AppCatalog, AudioDevice, AudioTransport, Platform, SecretStore } from "./types";
 import type { AppInfo } from "../icons";
 import type { MediaApp, RawMedia } from "../media";
 import type { NetCounters } from "../stats";
@@ -329,8 +329,36 @@ export function createWin32(d: Win32Deps = {}): Platform {
       } catch { return false; }
     },
     runningApps: async () => [],
+    async listAudioDevices() {
+      try {
+        const rows = (await helper.call<Array<{ id: string; name: string; kind: string; isDefault: boolean }>>("audio-list", {}, 6000)) ?? [];
+        const out: AudioDevice[] = [];
+        for (const r of rows) {
+          if (!r || typeof r.id !== "string" || typeof r.name !== "string") continue;
+          const kind = r.kind === "input" ? "input" : "output";
+          out.push({ id: r.id, name: r.name, kind, isDefault: !!r.isDefault, transport: inferWinAudioTransport(r.name) });
+        }
+        return out;
+      } catch { return []; }
+    },
+    async setDefaultAudioDevice(id, kind) {
+      const target = String(id ?? "").trim();
+      if (!target) throw new Error("audio device id is required");
+      await helper.call("audio-set", { id: target, kind }, 6000);
+    },
   };
   return self;
+}
+
+/** Infers a transport hint from a Windows CoreAudio device friendly name. */
+export function inferWinAudioTransport(name: string): AudioTransport {
+  const lc = name.toLowerCase();
+  if (/bluetooth|airpods|buds|hands-free|headset/i.test(lc)) return "bluetooth";
+  if (/\busb\b/i.test(lc)) return "usb";
+  if (/hdmi|displayport|monitor|nvidia high definition|amd high definition/i.test(lc)) return "hdmi";
+  if (/virtual|vb-audio|voicemeeter|cable|steam streaming|elgato|sonar/i.test(lc)) return "virtual";
+  if (/realtek|high definition audio|built-in|internal|speakers|microphone array/i.test(lc)) return "builtin";
+  return "other";
 }
 
 /** A top-level window and its process, as the helper's window.owners lists them (front to back). */

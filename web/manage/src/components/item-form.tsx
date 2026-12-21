@@ -36,7 +36,7 @@ import { useSounds } from "@/lib/sounds";
 import { FieldInput } from "@/components/plugins-panel";
 import { pluginSizes, useEnabledPlugins } from "@/lib/plugins";
 import type { PluginField, PluginInfo, PluginRef } from "@/types";
-import { ACTION_TYPES, AI_PROVIDERS, WIDGET_KINDS, METRIC_WIDGETS, type MetricWidget, type EntityOptions, type GeoPlace, type PushOptions, type WeatherOptions, type QuotaOptions, type SessionsLayout, type SessionsOptions, type MacApp, type Action, type ActionType, type AiProvider, type Item, type Page, type WidgetKind } from "@/types";
+import { ACTION_TYPES, AI_PROVIDERS, WIDGET_KINDS, METRIC_WIDGETS, type AudioOptions, type MetricWidget, type EntityOptions, type GeoPlace, type PushOptions, type WeatherOptions, type QuotaOptions, type SessionsLayout, type SessionsOptions, type MacApp, type Action, type ActionType, type AiProvider, type Item, type Page, type WidgetKind } from "@/types";
 
 export function ItemForm({ item, page, pages, accent, screenshotDefault, onChange, onDuplicate, onDelete, onResize, onWidgetKind, onMoveToPage }: {
   item: Item;
@@ -120,6 +120,7 @@ export function ItemForm({ item, page, pages, accent, screenshotDefault, onChang
             )}
             {item.widget === "weather" && <WeatherForm value={item.weather} onChange={(weather) => set({ weather })} />}
             {item.widget === "nowplaying" && <MediaOptionsForm value={item.media} onChange={(media) => set({ media })} />}
+            {item.widget === "audio" && <AudioOptionsForm value={item.audio} onChange={(audio) => set({ audio })} />}
             {item.widget === "value" && <ValueForm value={item.push} onChange={(push) => set({ push })} />}
             {item.widget === "onair" && (
               <div className="flex items-center justify-between gap-3">
@@ -251,6 +252,26 @@ function SessionsOptionsForm({ value, onChange }: { value: SessionsOptions | und
         <p className="text-[12px] text-muted-foreground">{t("Show active subagents and live timers under each session.")}</p>
       </div>
     </>
+  );
+}
+
+function AudioOptionsForm({ value, onChange }: { value: AudioOptions | undefined; onChange: (a: AudioOptions | undefined) => void }) {
+  useLanguage();
+  const show = value?.show ?? "both";
+  return (
+    <Field label={t("Show")} id="f-audio-show" hint={t("Choose whether to show outputs, microphones, or both on this tile.")}>
+      <SegmentedControl
+        size="sm"
+        aria-label={t("Show")}
+        value={show}
+        onValueChange={(v) => onChange(v === "both" ? undefined : { show: v as AudioOptions["show"] })}
+        options={[
+          { value: "both", label: t("Both") },
+          { value: "output", label: t("Output") },
+          { value: "input", label: t("Microphone") },
+        ]}
+      />
+    </Field>
   );
 }
 

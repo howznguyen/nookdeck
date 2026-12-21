@@ -15,6 +15,7 @@ import { PermissionSheet, ProcessSheet, QuestionSheet } from './sheets'
 import { ScreenLayer, ScreenSheet } from './screen'
 import { swapPreview } from './swap'
 import { LiveBadge, OnAirSign, OnAirTile } from './onair'
+import { AudioPickerSheet } from './audio-tile'
 import { liveView, signVisible, PEEK_MS, type LiveView } from './live-logic'
 import { DOTS_FLASH_MS, SWIPE_SETTLE_MS, createSwipeSettle, dotsVisible, edgeWrap, isHiddenPage, isNoSwipeTarget, meetsSwipeThreshold, supportsNativeSnapStop, swipeTarget, visiblePages, type SwipeSettle, type SwipeThreshold } from './page-logic'
 import type { OnAirMsg } from '../../shared/onair'
@@ -23,7 +24,7 @@ import { CameraView, setCameraBase } from './camera'
 import { previewSound } from './alarm-sound'
 import type { PluginSlot } from './plugin-logic'
 import { autoIdleCfg, awakeHintDismissed, awakeHintNeeded, browserShiftHost, dismissAwakeHint, headerMode, inNookdeckApp, askAppOrientation, keepAwakeOn, liteOn, localScreen, onLocalScreen, runShift, shiftOn } from './screen-logic'
-import type { PermissionRequest, QuestionRequest, WeatherData, PushedValue, Notice, GotoReq, HassEntity, HassState, IconAssets, AiData, Item, Layout, Media, MediaCommand, Orientation, Page, Stats, Theme, TileStyle } from './types'
+import type { AudioDevice, AudioOptions, PermissionRequest, QuestionRequest, WeatherData, PushedValue, Notice, GotoReq, HassEntity, HassState, IconAssets, AiData, Item, Layout, Media, MediaCommand, Orientation, Page, Stats, Theme, TileStyle } from './types'
 
 export { Icon }
 import './deck.css'
@@ -96,6 +97,13 @@ const sampleHistory = (seed: number, now: number, resetAt: number): [number, num
 }
 /** preview: np=next swaps to this track (to see the track change transition) */
 const SAMPLE_MEDIA2: Media = { app: 'Spotify', title: 'Slow Harbor', artist: 'The Lanterns', album: 'Night Ferry', playing: true, position: 3, duration: 225 }
+const SAMPLE_AUDIO_DEVICES: AudioDevice[] = [
+  { id: 'spkr-builtin', name: 'MacBook Pro Speakers', kind: 'output', isDefault: true, transport: 'builtin' },
+  { id: 'bt-airpods', name: 'AirPods Pro', kind: 'output', isDefault: false, transport: 'bluetooth' },
+  { id: 'hdmi-studio', name: 'Studio Display', kind: 'output', isDefault: false, transport: 'hdmi' },
+  { id: 'mic-builtin', name: 'MacBook Pro Microphone', kind: 'input', isDefault: true, transport: 'builtin' },
+  { id: 'usb-mv7', name: 'Shure MV7', kind: 'input', isDefault: false, transport: 'usb' },
+]
 /** preview np=sound: every sound button shows as playing (8 s) */
 const sampleSounds = (l: Layout | null) => {
   const out: { [id: string]: { at: number; durMs?: number } } = {}
@@ -539,6 +547,9 @@ export function Tile(props: {
   assets?: IconAssets
   onMedia: (c: MediaCommand, arg?: string | number) => Promise<unknown> | void
   onVolume: (v: { level: number } | { muted: boolean }) => Promise<unknown> | void
+  audioDevices?: AudioDevice[]
+  onAudioDevice?: (kind: 'output' | 'input', id: string) => Promise<unknown> | void
+  onOpenAudio?: (opts?: AudioOptions) => void
   sound?: { at: number; durMs?: number }
   /** On Air / mic / camera state of a button with such an action */
   live?: LiveView | null
@@ -733,6 +744,10 @@ export function Tile(props: {
           preview={props.preview}
           onMedia={props.onMedia}
           onVolume={props.onVolume}
+          audio={item.audio}
+          audioDevices={props.audioDevices}
+          onAudioDevice={props.onAudioDevice}
+          onOpenAudio={props.onOpenAudio}
         />
         )}
         {handle}
@@ -1052,7 +1067,7 @@ export function Deck(props: DeckProps) {
     const n = splitNp(q.get('np') || '')
     return { layout: null, selectedId: null, np: n.np, clean: n.clean || q.get('clean') === '1' }
   })
-  const st: ClientState = preview ? { status: 'online', layout: pv.layout, stats: DEMO.on ? demoStats(demoTick) : SAMPLE_STATS, media: pv.np === 'last' || pv.np === 'empty' ? null : pv.np === 'next' ? SAMPLE_MEDIA2 : SAMPLE_MEDIA, lastMedia: pv.np === 'last' ? Object.assign({}, SAMPLE_MEDIA, { playing: false, at: Date.now() - 12 * 60000 }) : null, ai: SAMPLE_AI, perms: pv.np === 'permission' ? [SAMPLE_PERM] : [], questions: pv.np === 'question' ? [SAMPLE_QUESTION] : pv.np === 'question-oc' ? [SAMPLE_QUESTION_OC] : [], notice: '', sounds: pv.np === 'sound' ? sampleSounds(pv.layout) : undefined, hass: sampleHass(pv.layout, pv.np === 'ha-off'), weather: sampleWeather(pv.layout), pushed: sampleValues(pv.layout), notes: SAMPLE_NOTES, goto: pv.np === 'goto' ? { id: 'g', pageId: ((pv.layout && pv.layout.pages[1]) || { id: '' }).id, countdown: 3, reason: 'Claude needs you', at: Date.now() } : null, modeOverride: null } : live
+  const st: ClientState = preview ? { status: 'online', layout: pv.layout, stats: DEMO.on ? demoStats(demoTick) : SAMPLE_STATS, media: pv.np === 'last' || pv.np === 'empty' ? null : pv.np === 'next' ? SAMPLE_MEDIA2 : SAMPLE_MEDIA, lastMedia: pv.np === 'last' ? Object.assign({}, SAMPLE_MEDIA, { playing: false, at: Date.now() - 12 * 60000 }) : null, ai: SAMPLE_AI, perms: pv.np === 'permission' ? [SAMPLE_PERM] : [], questions: pv.np === 'question' ? [SAMPLE_QUESTION] : pv.np === 'question-oc' ? [SAMPLE_QUESTION_OC] : [], notice: '', sounds: pv.np === 'sound' ? sampleSounds(pv.layout) : undefined, hass: sampleHass(pv.layout, pv.np === 'ha-off'), weather: sampleWeather(pv.layout), pushed: sampleValues(pv.layout), notes: SAMPLE_NOTES, goto: pv.np === 'goto' ? { id: 'g', pageId: ((pv.layout && pv.layout.pages[1]) || { id: '' }).id, countdown: 3, reason: 'Claude needs you', at: Date.now() } : null, modeOverride: null, audioDevices: SAMPLE_AUDIO_DEVICES } : live
   const hass: HassState | undefined = st.hass
   // a real state update replaces the optimistic one
   useEffect(() => {
@@ -1085,6 +1100,7 @@ export function Deck(props: DeckProps) {
   const [box, setBox] = useState<Box>(() => ({ w: window.innerWidth - 28, h: window.innerHeight - 160, gap: 10 }))
   const [subBox, setSubBox] = useState<Box>(() => ({ w: window.innerWidth - 28, h: window.innerHeight - 200, gap: 10 }))
   const [proc, setProc] = useState<'cpu' | 'mem' | null>(null)
+  const [audioSheet, setAudioSheet] = useState<AudioOptions | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const raf = useRef(0)
@@ -1127,6 +1143,12 @@ export function Deck(props: DeckProps) {
   const onVolume = (v: { level: number } | { muted: boolean }) => {
     if (preview) return
     return client.volume(v).then((r) => {
+      if (!r.ok) showToast(r.error || t('Action failed'))
+    })
+  }
+  const onAudioDevice = (kind: 'output' | 'input', id: string) => {
+    if (preview) return
+    return client.setAudioDevice(kind, id).then((r) => {
       if (!r.ok) showToast(r.error || t('Action failed'))
     })
   }
@@ -2322,6 +2344,11 @@ export function Deck(props: DeckProps) {
             last={st.lastMedia}
             onMedia={onMedia}
             onVolume={onVolume}
+            audioDevices={st.audioDevices}
+            onAudioDevice={onAudioDevice}
+            onOpenAudio={(opts) => {
+              if (!preview) setAudioSheet(opts || {})
+            }}
             hassEnt={it.entity && hass ? hass.entities[it.entity.id] : undefined}
             hassForceOn={it.entity && opt[it.entity.id] ? opt[it.entity.id].on : undefined}
             hassConnected={hass ? hass.connected : true}
@@ -2522,6 +2549,15 @@ export function Deck(props: DeckProps) {
             />
           ) : null}
           {!preview && proc && st.status === 'online' ? <ProcessSheet client={client} initial={proc} onClose={() => setProc(null)} /> : null}
+          {!preview && audioSheet && st.status === 'online' ? (
+            <AudioPickerSheet
+              devices={st.audioDevices || []}
+              show={audioSheet.show}
+              stats={st.stats}
+              onSelect={onAudioDevice}
+              onClose={() => setAudioSheet(null)}
+            />
+          ) : null}
           {(!preview || pv.np === 'permission') && st.perms.length ? <PermissionSheet client={client} perms={st.perms} /> : null}
           {st.questions && st.questions.length && (!preview || pv.np === 'question' || pv.np === 'question-oc') ? <QuestionSheet client={client} qs={st.questions} preview={preview} /> : null}
           {gt ? (

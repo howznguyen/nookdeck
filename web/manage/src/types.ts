@@ -149,8 +149,20 @@ export interface MetricOptions {
   showSub?: boolean;
 }
 
-export type WidgetKind = "clock" | "cpu" | "gpu" | "memory" | "uptime" | "load" | "network" | "nowplaying" | "quota" | "sessions" | "entity" | "weather" | "value" | "notifications" | "plugin" | "onair";
-export const WIDGET_KINDS: WidgetKind[] = ["clock", "cpu", "gpu", "memory", "uptime", "load", "network", "nowplaying", "quota", "sessions", "entity", "weather", "value", "notifications", "onair"];
+export type AudioTransport = "builtin" | "bluetooth" | "usb" | "hdmi" | "virtual" | "other";
+export interface AudioDevice {
+  id: string;
+  name: string;
+  kind: "output" | "input";
+  isDefault: boolean;
+  transport?: AudioTransport;
+}
+export interface AudioOptions {
+  show?: "both" | "output" | "input";
+}
+
+export type WidgetKind = "clock" | "cpu" | "gpu" | "memory" | "uptime" | "load" | "network" | "nowplaying" | "quota" | "sessions" | "entity" | "weather" | "value" | "notifications" | "plugin" | "onair" | "audio";
+export const WIDGET_KINDS: WidgetKind[] = ["clock", "cpu", "gpu", "memory", "uptime", "load", "network", "nowplaying", "quota", "sessions", "entity", "weather", "value", "notifications", "onair", "audio"];
 /** A plugin tile or button points at the plugin by id (see GET /api/plugins). */
 export interface PluginRef { id: string; widget: string; settings?: Record<string, unknown>; /** How the tile is drawn; omit for the manifest suggestion or the renderer default. */ view?: { style?: string } }
 
@@ -276,7 +288,7 @@ export interface ItemStyle {
 
 export type Item =
   | ({ id: string; kind: "button"; label: string; icon?: string; color?: string; action?: Action } & Size & ItemStyle)
-  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; plugin?: PluginRef; action?: Action } & Size & ItemStyle);
+  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; audio?: AudioOptions; plugin?: PluginRef; action?: Action } & Size & ItemStyle);
 
 export type ThemeOrientation = "landscape" | "portrait" | "auto";
 

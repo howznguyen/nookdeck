@@ -286,4 +286,9 @@ export const ZH_EDITOR: Record<string, string> = {
   "Show subagents": "显示子代理",
   "Auto adapts to tile width. Single column stacks compact rows at any width.": "自动模式会随磁贴宽度调整。单列模式在任何宽度下都以紧凑单列显示。",
   "Show active subagents and live timers under each session.": "在每个会话下方显示运行中的子代理和实时计时器。",
+  "Audio devices": "音频设备",
+  "Switch speakers, headphones and microphone": "切换扬声器、耳机和麦克风",
+  "Output": "输出",
+  "Microphone": "麦克风",
+  "Choose whether to show outputs, microphones, or both on this tile.": "选择在此磁贴上显示输出设备、麦克风或两者都显示。",
 };

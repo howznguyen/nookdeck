@@ -286,4 +286,9 @@ export const PT_EDITOR: Record<string, string> = {
   "Show subagents": "Mostrar subagentes",
   "Auto adapts to tile width. Single column stacks compact rows at any width.": "Auto adapta-se à largura do bloco. Coluna única empilha linhas compactas em qualquer largura.",
   "Show active subagents and live timers under each session.": "Mostra subagentes ativos e contadores ao vivo abaixo de cada sessão.",
+  "Audio devices": "Dispositivos de áudio",
+  "Switch speakers, headphones and microphone": "Trocar alto-falantes, fones e microfone",
+  "Output": "Saída",
+  "Microphone": "Microfone",
+  "Choose whether to show outputs, microphones, or both on this tile.": "Escolha mostrar saídas, microfones ou ambos neste bloco.",
 };

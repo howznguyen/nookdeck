@@ -88,9 +88,9 @@ export function findFree(page: Page, w = 1, h = 1): { x: number; y: number } | u
   return undefined;
 }
 
-/** Preferred size of a widget: big for clock and now-playing, 2x1 for the metrics. */
+/** Preferred size of a widget: big for clock and now-playing, 2x1 for the metrics, 2x2 for audio switcher. */
 export const WIDGET_SIZE: Record<WidgetKind, [number, number]> = {
-  clock: [4, 2], nowplaying: [4, 2], cpu: [2, 1], gpu: [2, 1], memory: [2, 1], uptime: [2, 1], load: [2, 1], network: [2, 1], quota: [2, 2], sessions: [2, 3], entity: [1, 1], weather: [2, 2], value: [2, 1], notifications: [2, 2], plugin: [2, 1], onair: [2, 1],
+  clock: [4, 2], nowplaying: [4, 2], cpu: [2, 1], gpu: [2, 1], memory: [2, 1], uptime: [2, 1], load: [2, 1], network: [2, 1], quota: [2, 2], sessions: [2, 3], entity: [1, 1], weather: [2, 2], value: [2, 1], notifications: [2, 2], plugin: [2, 1], onair: [2, 1], audio: [2, 2],
 };
 
 /** Candidate sizes, largest first, ending with 1x1. */
@@ -116,11 +116,11 @@ export function newItem(kind: "button" | "widget", page: Page, at?: { x: number;
 export function setWidgetKind(page: Page, id: string, widget: WidgetKind): Page {
   const items = page.items.map((i) => {
     if (i.id !== id || i.kind !== "widget") return i;
-    const { provider, clock, metric, quota, entity, weather, push, plugin, ...rest } = i;
+    const { provider, clock, metric, quota, entity, weather, push, audio, plugin, ...rest } = i;
     void plugin;
     // Keep the metric options only when the new widget still allows the chosen chart (the agent rejects the rest).
     const keepMetric = metric && (METRIC_WIDGETS as readonly string[]).includes(widget) && (!metric.chart || METRIC_CHARTS_FOR[widget as MetricWidget].includes(metric.chart));
-    return { ...rest, widget, ...(widget === "clock" && clock ? { clock } : {}), ...(widget === "entity" && entity ? { entity } : {}), ...(widget === "weather" && weather ? { weather } : {}), ...(widget === "value" ? { push: push ?? { key: "value" } } : {}), ...(keepMetric ? { metric } : {}), ...(widget === "quota" ? { provider: provider ?? ("claude" as const), ...(quota ? { quota } : {}) } : {}) };
+    return { ...rest, widget, ...(widget === "clock" && clock ? { clock } : {}), ...(widget === "entity" && entity ? { entity } : {}), ...(widget === "weather" && weather ? { weather } : {}), ...(widget === "value" ? { push: push ?? { key: "value" } } : {}), ...(widget === "audio" && audio ? { audio } : {}), ...(keepMetric ? { metric } : {}), ...(widget === "quota" ? { provider: provider ?? ("claude" as const), ...(quota ? { quota } : {}) } : {}) };
   });
   let cur: Page = { ...page, items };
   // Changing the kind only takes a bigger default size when it fits without pushing anything.
@@ -355,11 +355,11 @@ export const PROVIDER_LABEL: Record<string, string> = { claude: "Claude", codex:
 
 export const WIDGET_HINT: Record<WidgetKind, string> = {
   clock: "Time and date", nowplaying: "Current track", cpu: "CPU usage (click to see processes)", gpu: "Graphics card load and memory (no data on Linux)", memory: "Memory in use",
-  uptime: "How long this computer has been running", load: "System load", network: "Network speed", quota: "Claude / Codex / Antigravity quota", sessions: "Running AI sessions", entity: "Home Assistant device", weather: "Weather", value: "Value pushed from outside (webhook)", notifications: "Recent notifications", plugin: "Tile from a plugin", onair: "Red while you are live, recording or in a call",
+  uptime: "How long this computer has been running", load: "System load", network: "Network speed", quota: "Claude / Codex / Antigravity quota", sessions: "Running AI sessions", entity: "Home Assistant device", weather: "Weather", value: "Value pushed from outside (webhook)", notifications: "Recent notifications", plugin: "Tile from a plugin", onair: "Red while you are live, recording or in a call", audio: "Switch speakers, headphones and microphone",
 };
 
 export const WIDGET_LABEL: Record<string, string> = {
-  clock: "Clock", cpu: "CPU", gpu: "GPU", memory: "Memory", uptime: "Uptime", load: "System load", network: "Network", nowplaying: "Now playing", quota: "AI quota", sessions: "AI sessions", entity: "Home (Home Assistant)", weather: "Weather", value: "Pushed value", notifications: "Notifications", plugin: "Plugin tile", onair: "On Air",
+  clock: "Clock", cpu: "CPU", gpu: "GPU", memory: "Memory", uptime: "Uptime", load: "System load", network: "Network", nowplaying: "Now playing", quota: "AI quota", sessions: "AI sessions", entity: "Home (Home Assistant)", weather: "Weather", value: "Pushed value", notifications: "Notifications", plugin: "Plugin tile", onair: "On Air", audio: "Audio devices",
 };
 
 export const ACTION_LABEL: Record<ActionType, string> = {

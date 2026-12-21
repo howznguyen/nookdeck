@@ -20,7 +20,19 @@ export type Action =
   | MicAction
   | CameraAction
 
-export type WidgetKind = 'clock' | 'cpu' | 'gpu' | 'memory' | 'uptime' | 'load' | 'network' | 'nowplaying' | 'quota' | 'sessions' | 'entity' | 'weather' | 'value' | 'notifications' | 'plugin' | 'onair'
+export type WidgetKind = 'clock' | 'cpu' | 'gpu' | 'memory' | 'uptime' | 'load' | 'network' | 'nowplaying' | 'quota' | 'sessions' | 'entity' | 'weather' | 'value' | 'notifications' | 'plugin' | 'onair' | 'audio'
+
+export type AudioTransport = 'builtin' | 'bluetooth' | 'usb' | 'hdmi' | 'virtual' | 'other'
+export interface AudioDevice {
+  id: string
+  name: string
+  kind: 'output' | 'input'
+  isDefault: boolean
+  transport?: AudioTransport
+}
+export interface AudioOptions {
+  show?: 'both' | 'output' | 'input'
+}
 
 export type ClockStyle = 'digital' | 'flip' | 'analog' | 'minimal' | 'word' | 'world' | 'weather' | 'lunar' | 'bloc' | 'segment' | 'ring' | 'stack' | 'ticks' | 'dither'
 export interface ClockOptions {
@@ -211,6 +223,8 @@ export type Item = {
   color?: string
   action?: Action
   widget?: WidgetKind
+  /** widget 'audio': which device groups to display (both, output, input) */
+  audio?: AudioOptions
   w?: number
   h?: number
 }

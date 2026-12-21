@@ -286,4 +286,9 @@ export const VI_EDITOR: Record<string, string> = {
   "Show subagents": "Hiện tác nhân con",
   "Auto adapts to tile width. Single column stacks compact rows at any width.": "Tự động điều chỉnh theo độ rộng ô. Một cột xếp các dòng gọn gàng ở mọi kích thước.",
   "Show active subagents and live timers under each session.": "Hiện các tác nhân con đang chạy và bộ đếm thời gian ngay dưới mỗi phiên.",
+  "Audio devices": "Thiết bị âm thanh",
+  "Switch speakers, headphones and microphone": "Chuyển loa, tai nghe và micro",
+  "Output": "Đầu ra",
+  "Microphone": "Micro",
+  "Choose whether to show outputs, microphones, or both on this tile.": "Chọn hiển thị thiết bị đầu ra, micro hoặc cả hai trên ô này.",
 };

@@ -62,6 +62,7 @@ export const STATIC_ENTRIES: PaletteEntry[] = [
   { key: "w-net", group: "widget", path: ["System"], label: "Network", icon: "wifi", size: [2, 1], tags: "network", make: () => widget("network") },
   { key: "w-load", group: "widget", path: ["System"], label: "System load", icon: "activity", size: [2, 1], tags: "load", make: () => widget("load") },
   { key: "w-np", group: "widget", path: ["Media"], label: "Now playing", icon: "music3", size: [4, 2], tags: "now playing music", make: () => widget("nowplaying") },
+  { key: "w-audio", group: "widget", path: ["Media"], label: "Audio devices", hint: "Switch speakers, headphones and microphone", icon: "headphones", size: [2, 2], tags: "audio output input speaker headphone mic microphone airpods", make: () => widget("audio") },
 
   quota("claude", "Claude", "#d97757"),
   quota("codex", "Codex"),

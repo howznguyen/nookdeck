@@ -62,6 +62,7 @@ async function touchLocalNetwork(): Promise<void> {
 }
 import { currentInstance } from "./service";
 import { platform } from "./platform";
+import type { AudioDevice } from "./platform/types";
 import { automaticScreenshotTool, installedScreenshotApps, resolveScreenshot } from "./screenshot";
 import { userHome } from "./home";
 import { screenshotToolsFor } from "../web/shared/screenshot";
@@ -106,6 +107,10 @@ export interface Deps {
   /** User-initiated: seek active player by deltaSec seconds. */
   seekMedia: (deltaSec: number) => Promise<void>;
   topProcesses: (sort: ProcessSort, limit: number) => Promise<ProcessInfo[]>;
+  /** Lists available output/input audio devices. */
+  listAudioDevices: () => Promise<AudioDevice[]>;
+  /** Switches the system default output or input audio device. */
+  setDefaultAudioDevice: (id: string, kind: "output" | "input") => Promise<void>;
 }
 
 export interface StartOptions {
@@ -116,6 +121,8 @@ export interface StartOptions {
   onPinChange?: (pin: string) => void;
   /** Media poll interval while a socket is connected (default 1500 ms). */
   mediaPollMs?: number;
+  /** Audio devices poll interval while a socket is connected and an audio widget is on the layout (default 8000 ms). */
+  audioPollMs?: number;
   /** last-media.json location (tests: a temp file). */
   lastMediaFile?: string;
   /** quota-history.json location (tests: a temp file). */
@@ -240,6 +247,8 @@ export async function startServer(opts: StartOptions = {}) {
     openMediaApp: opts.deps?.openMediaApp ?? realOpenMediaApp,
     seekMedia: opts.deps?.seekMedia ?? realSeekMedia,
     topProcesses: opts.deps?.topProcesses ?? realTopProcesses,
+    listAudioDevices: opts.deps?.listAudioDevices ?? (() => (platform.listAudioDevices ? platform.listAudioDevices().catch(() => []) : Promise.resolve([]))),
+    setDefaultAudioDevice: opts.deps?.setDefaultAudioDevice ?? ((id, kind) => (platform.setDefaultAudioDevice ? platform.setDefaultAudioDevice(id, kind) : Promise.reject(new Error("Audio device switching is not supported on this operating system")))),
   };
   const toolStates = new ToolStates();
   // several Claude accounts / Codex profiles (PhoneBox #538, #633): extra config folders, read-only
@@ -296,7 +305,7 @@ export async function startServer(opts: StartOptions = {}) {
   let layoutAssets: Record<string, any> = await icons.layoutAssets(layout).catch(() => ({}));
   /** The layout and its icons as WebSocket messages (big icon maps go in parts first: see ws-frames.ts). */
   const sendLayout = (ws: ServerWebSocket<WsData>) => { try { for (const f of layoutFrames(layout, layoutAssets)) ws.send(f); } catch {} };
-  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); syncAutoIdleNeed(); };
+  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); syncAutoIdleNeed(); syncAudioNeed(); };
   let catalogGz: Uint8Array | undefined;
   const sounds = opts.sounds ?? new SoundLibrary();
   const player = new SoundPlayer({ spawn: opts.soundSpawn, which: opts.soundWhich, onChange: (ids) => broadcast({ type: "sounds-playing", ids }) });
@@ -641,6 +650,43 @@ export async function startServer(opts: StartOptions = {}) {
         pcIdle = false;
         if (!stopped && sockets.size > 0) broadcast({ type: "pc-idle", idle: false });
       }
+    }
+  }
+
+  // ----- audio devices: demand-driven polling only while sockets.size > 0 && hasAudioWidget() -----
+  const hasAudioWidget = () => layout.pages.some((p) => p.items.some((i) => i.kind === "widget" && i.widget === "audio"));
+  let audioTimer: ReturnType<typeof setInterval> | undefined;
+  let audioBusy = false;
+  let lastAudioDevices: AudioDevice[] | null = null;
+  let lastAudioJson = "";
+  async function pollAudioDevices(forceBroadcast = false): Promise<AudioDevice[]> {
+    if (stopped) return [];
+    if (audioBusy && !forceBroadcast) return lastAudioDevices ?? [];
+    audioBusy = true;
+    try {
+      const devices = await deps.listAudioDevices().catch(() => []);
+      if (stopped) return devices;
+      const serialized = JSON.stringify(devices);
+      const changed = lastAudioDevices === null || serialized !== lastAudioJson;
+      lastAudioDevices = devices;
+      lastAudioJson = serialized;
+      if ((changed || forceBroadcast) && sockets.size > 0) {
+        broadcast({ type: "audio-devices", devices });
+      }
+      return devices;
+    } finally {
+      audioBusy = false;
+    }
+  }
+  function syncAudioNeed(): void {
+    const need = !stopped && sockets.size > 0 && hasAudioWidget();
+    if (need && !audioTimer) {
+      void pollAudioDevices(true);
+      audioTimer = setInterval(() => void pollAudioDevices(false), opts.audioPollMs ?? 8000);
+      (audioTimer as any).unref?.();
+    } else if (!need && audioTimer) {
+      clearInterval(audioTimer);
+      audioTimer = undefined;
     }
   }
 
@@ -1480,6 +1526,15 @@ export async function startServer(opts: StartOptions = {}) {
         if (denied) return denied;
         return json(await updates.get(layout.theme?.updateCheck !== false, url.searchParams.get("refresh") === "1"));
       }
+      if (path === "/api/audio/devices" && req.method === "GET") {
+        const denied = await guardLocal(server, req);
+        if (denied) return denied;
+        const devices = await deps.listAudioDevices().catch(() => []);
+        lastAudioDevices = devices;
+        lastAudioJson = JSON.stringify(devices);
+        return json({ devices });
+      }
+
       if (path === "/api/platform" && req.method === "GET") {
         const denied = await guardLocal(server, req);
         if (denied) return denied;
@@ -1987,6 +2042,11 @@ export async function startServer(opts: StartOptions = {}) {
         syncStatsNeed();
         if (pcIdle) send(ws, { type: "pc-idle", idle: true });
         syncAutoIdleNeed();
+        if (hasAudioWidget()) {
+          if (lastAudioDevices !== null) send(ws, { type: "audio-devices", devices: lastAudioDevices });
+          else if (audioTimer) void pollAudioDevices(true);
+        }
+        syncAudioNeed();
         if (themeOverride) send(ws, { type: "theme-override", mode: themeOverride });
         { const pi = pluginRuntime.snapshot(); if (Object.keys(pi).length) send(ws, { type: "plugin", items: pi }); }
         pluginRuntime.setActive(true);
@@ -2056,6 +2116,20 @@ export async function startServer(opts: StartOptions = {}) {
           }
           const r = questions.answer(msg.id, msg.answers, msg.other);
           return send(ws, r.ok ? { type: "result", reqId, ok: true } : { type: "result", reqId, ok: false, error: r.error });
+        }
+        if (msg?.type === "audio-device") {
+          const kind = msg.kind === "output" || msg.kind === "input" ? msg.kind : null;
+          const id = typeof msg.id === "string" ? msg.id.trim() : "";
+          if (!kind || !id) return send(ws, { type: "result", reqId, ok: false, error: "invalid audio device request" });
+          try {
+            await deps.setDefaultAudioDevice(id, kind);
+            send(ws, { type: "result", reqId, ok: true });
+            void pollAudioDevices(true);
+            if (kind === "output") refreshSoon("volume");
+          } catch (err: any) {
+            send(ws, { type: "result", reqId, ok: false, error: err?.message ?? String(err) });
+          }
+          return;
         }
         if (msg?.type === "processes") {
           const r = parseProcessesRequest(msg);
@@ -2133,6 +2207,7 @@ export async function startServer(opts: StartOptions = {}) {
         syncFrontAppNeed();
         syncStatsNeed();
         syncAutoIdleNeed();
+        syncAudioNeed();
         if (unusualClose(code)) {
           console.error(`websocket closed by device ${ws.data.deviceId ?? "?"}: ${code}${reason ? " " + reason : ""}`);
           drops.add({ at: Date.now(), code, reason: String(reason ?? "").slice(0, 120), device: ws.data.deviceId ?? "?" });
@@ -2160,6 +2235,7 @@ export async function startServer(opts: StartOptions = {}) {
     stop() {
       stopped = true;
       syncAutoIdleNeed();
+      syncAudioNeed();
       void lastMedia.persist(true);
       stopMediaLoop();
       pluginRuntime.stop();

@@ -12,7 +12,7 @@ import { parsePs, topProcessesFrom } from "../processes";
 import { parseAfinfo } from "../sounds";
 import { t } from "../i18n";
 import { runCapture } from "./exec";
-import type { Platform, SecretStore } from "./types";
+import type { AudioDevice, Platform, SecretStore } from "./types";
 
 type Runner = (argv: string[], timeoutMs?: number) => Promise<string>;
 
@@ -279,6 +279,12 @@ export function createDarwin(): Platform {
     activateApp: async (id) => { try { return !!(await mac().call<boolean>("activate", { bundle: id })); } catch { return false; } },
     async runningApps(ids) {
       try { const r = await mac().call<Record<string, boolean>>("running", { bundles: ids }); return ids.filter((b) => r[b]); } catch { return []; }
+    },
+    async listAudioDevices() {
+      try { return (await mac().call<AudioDevice[]>("audioList", {}, MAC_READ_TIMEOUT_MS)) ?? []; } catch { return []; }
+    },
+    async setDefaultAudioDevice(id, kind) {
+      await mac().call("audioSet", { id, kind }, MAC_READ_TIMEOUT_MS);
     },
   };
 }

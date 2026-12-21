@@ -14,9 +14,10 @@ import { CameraTile } from './camera'
 import { NotificationsTile, ValueTile } from './automation'
 import { WeatherTile } from './weather-tile'
 import { StatTile } from './stats-tile'
+import { AudioTile } from './audio-tile'
 import { AnimatedNumber, BAND_COLOR, DeltaPill, Gauge, type Band } from './knowns'
 import { tint, chartColor } from './theme'
-import type { AiData, ClockOptions, MetricOptions, QuotaOptions, SessionsOptions, EntityOptions, WeatherOptions, PushOptions, WeatherData, PushedValue, Notice, HassEntity, IconAssets, Media, MediaArtwork, MediaArtworkFit, MediaCommand, Stats, WidgetKind } from './types'
+import type { AiData, AudioDevice, AudioOptions, ClockOptions, MetricOptions, QuotaOptions, SessionsOptions, EntityOptions, WeatherOptions, PushOptions, WeatherData, PushedValue, Notice, HassEntity, IconAssets, Media, MediaArtwork, MediaArtworkFit, MediaCommand, Stats, WidgetKind } from './types'
 
 /** Live widgets: clock, cpu, memory, network, load, uptime, nowplaying. Sizes come from the tile (tw/th in px). */
 
@@ -47,6 +48,7 @@ export const DEFAULT_COLOR: { [k: string]: string } = {
   load: '#6fae8c',
   uptime: '#7c9fd0',
   clock: '#8b8b94',
+  audio: '#22d3ee',
 }
 const LABEL: { [k: string]: string } = {
   clock: 'Clock',
@@ -56,6 +58,7 @@ const LABEL: { [k: string]: string } = {
   network: 'Network',
   load: 'System load',
   uptime: 'Uptime',
+  audio: 'Audio devices',
 }
 
 /** Font size (px) that keeps `chars` characters inside `avail` px (no clamp()/container queries on Safari 12). */
@@ -131,6 +134,10 @@ export interface WidgetProps {
   preview: boolean
   onMedia: (c: MediaCommand, arg?: string | number) => Promise<unknown> | void
   onVolume: (v: { level: number } | { muted: boolean }) => Promise<unknown> | void
+  audio?: AudioOptions
+  audioDevices?: AudioDevice[]
+  onAudioDevice?: (kind: 'output' | 'input', id: string) => Promise<unknown> | void
+  onOpenAudio?: (opts?: AudioOptions) => void
 }
 
 export function Widget(props: WidgetProps) {
@@ -144,6 +151,7 @@ export function Widget(props: WidgetProps) {
   if (props.kind === 'plugin') return <PluginTile onCard={props.onCard} style={props.plugStyle} entry={props.plug} tw={props.tw} th={props.th} showLabel={props.showLabel} color={props.color} textColor={props.textColor} assets={props.assets} label={props.label} />
   if (props.kind === 'notifications') return <NotificationsTile notes={props.notes || []} tw={props.tw} th={props.th} showLabel={props.showLabel} textColor={props.textColor} />
   if (props.kind === 'nowplaying') return <NowPlayingTile media={props.media} last={props.last} mediaApp={props.mediaApp} artwork={props.mediaArtwork} artworkFit={props.mediaArtworkFit} showSkip={props.mediaShowSkip} stats={props.stats} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} textColor={props.textColor} onMedia={props.onMedia} onVolume={props.onVolume} />
+  if (props.kind === 'audio') return <AudioTile devices={props.audioDevices || []} opts={props.audio} stats={props.stats} tw={props.tw} th={props.th} cw={props.cw} ch={props.ch} scale={props.scale} showLabel={props.showLabel} color={props.color} textColor={props.textColor} preview={props.preview} onSelect={props.onAudioDevice || (() => {})} onOpenSheet={props.onOpenAudio || (() => {})} />
   if (props.kind === 'quota') return <QuotaWidget {...(props as AiWidgetProps)} />
   if (props.kind === 'sessions') return <SessionsWidget {...(props as AiWidgetProps)} />
   return <Metric {...props} />

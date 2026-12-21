@@ -15,7 +15,7 @@ import { createLinuxApps } from "./linux-apps";
 import { activateX11App } from "./linux-activate";
 import { NVIDIA_SMI_ARGS, fileUrlPath, imageMime, parseMeminfo, parseMeminfoDetail, parseNvidiaSmi, parseXprintidle } from "./linux-sys";
 import { shrinkPng } from "./png";
-import { PACTL_GET_SOURCE_MUTE, PACTL_GET_SOURCE_VOLUME, PACTL_SHORT_SOURCES, PACTL_SOURCE_OUTPUTS, cameraApps, micApps, pactlSourceMuteCommand, parseShortSources, parseSourceMute, parseSourceOutputs, type ProcFs } from "./linux-av";
+import { PACTL_GET_DEFAULT_SINK, PACTL_GET_DEFAULT_SOURCE, PACTL_GET_SOURCE_MUTE, PACTL_GET_SOURCE_VOLUME, PACTL_INFO, PACTL_LIST_SINKS, PACTL_LIST_SOURCES, PACTL_SHORT_SOURCES, PACTL_SOURCE_OUTPUTS, cameraApps, micApps, pactlSetDefaultCommand, pactlSourceMuteCommand, parsePactlDevices, parsePactlInfoDefaults, parseShortSources, parseSourceMute, parseSourceOutputs, type ProcFs } from "./linux-av";
 import { createLinuxDrmGpuReader, type DrmFs } from "./linux-gpu";
 
 const LINUX_FORMAT = ["{{playerName}}", "{{status}}", "{{title}}", "{{artist}}", "{{album}}", "{{position}}", "{{mpris:length}}", "{{mpris:artUrl}}"].join(US);
@@ -240,5 +240,33 @@ export function createLinux(
     // X11 with xdotool; Wayland has no common way to raise another program's window
     activateApp: async (id) => (linuxSession(env) === "x11" ? activateX11App(id, run, which).catch(() => false) : false),
     runningApps: async () => [],
+    async listAudioDevices() {
+      if (!which("pactl")) return [];
+      try {
+        const [sinksText, sourcesText, defSinkRaw, defSourceRaw] = await Promise.all([
+          run(PACTL_LIST_SINKS, 4000).catch(() => ""),
+          run(PACTL_LIST_SOURCES, 4000).catch(() => ""),
+          run(PACTL_GET_DEFAULT_SINK, 3000).catch(() => ""),
+          run(PACTL_GET_DEFAULT_SOURCE, 3000).catch(() => ""),
+        ]);
+        let defSink = defSinkRaw.trim();
+        let defSource = defSourceRaw.trim();
+        if (!defSink || !defSource) {
+          const info = parsePactlInfoDefaults(await run(PACTL_INFO, 3000).catch(() => ""));
+          if (!defSink) defSink = info.sink;
+          if (!defSource) defSource = info.source;
+        }
+        return [
+          ...parsePactlDevices(sinksText, "output", defSink),
+          ...parsePactlDevices(sourcesText, "input", defSource),
+        ];
+      } catch { return []; }
+    },
+    async setDefaultAudioDevice(id, kind) {
+      const target = String(id ?? "").trim();
+      if (!target) throw new Error("audio device id is required");
+      if (!which("pactl")) throw new Error(t("pactl is not installed"));
+      await run(pactlSetDefaultCommand(kind, target), 4000);
+    },
   };
 }

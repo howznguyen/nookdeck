@@ -109,7 +109,7 @@ export function tileKind(item: { kind: string; widget?: string }): string {
   if (item.kind !== 'widget') return 'button'
   const w = item.widget || ''
   if (w === 'clock') return 'clock'
-  if (w === 'nowplaying') return 'media'
+  if (w === 'nowplaying' || w === 'audio') return 'media'
   if (w === 'weather') return 'weather'
   if (w === 'quota') return 'quota'
   if (w === 'entity' || w === 'ha') return 'entity'

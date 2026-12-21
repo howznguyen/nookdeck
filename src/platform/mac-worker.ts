@@ -25,6 +25,8 @@ const handlers: Record<string, (a: any) => any> = {
   micRead: () => N.readMic(),
   micMute: (a) => N.setMicMuted(!!a.muted),
   micVolume: (a) => N.setMicVolume(Number(a.level)),
+  audioList: () => N.listAudioDevices(),
+  audioSet: (a) => N.setDefaultAudioDevice(String(a.id), a.kind === "input" ? "input" : "output"),
   frontApp: () => N.frontApp(),
   activate: (a) => N.activateApp(String(a.bundle)),
   running: (a) => Object.fromEntries((a.bundles as string[]).map((b) => [b, N.isRunning(b)])),

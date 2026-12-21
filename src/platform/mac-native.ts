@@ -5,6 +5,7 @@
  */
 import { dlopen, FFIType as T, ptr, toArrayBuffer } from "bun:ffi";
 import { hotkeyPlan, mediaKeyEvent, typePlan, type KeyStep, type MediaKey } from "./mac-keys";
+import type { AudioDevice, AudioTransport } from "./types";
 
 const FW = (n: string) => `/System/Library/Frameworks/${n}.framework/${n}`;
 const OBJC = "/usr/lib/libobjc.A.dylib";
@@ -141,8 +142,25 @@ function audio() {
     AudioObjectIsPropertySettable: { args: [T.u32, T.ptr, T.ptr], returns: T.i32 },
   }).symbols);
 }
-const fcc = (s: string) => ((s.charCodeAt(0) << 24) | (s.charCodeAt(1) << 16) | (s.charCodeAt(2) << 8) | s.charCodeAt(3)) >>> 0;
+export const fcc = (s: string) => ((s.charCodeAt(0) << 24) | (s.charCodeAt(1) << 16) | (s.charCodeAt(2) << 8) | s.charCodeAt(3)) >>> 0;
 const addr = (selector: string, scope: string) => new Uint32Array([fcc(selector), fcc(scope), 0]);
+
+/** Maps CoreAudio kAudioDevicePropertyTransportType FourCC codes to normalized transport hints. */
+export function macTransportFromCode(code: number): AudioTransport {
+  switch (code >>> 0) {
+    case fcc("bltn"): return "builtin";
+    case fcc("blue"):
+    case fcc("blle"): return "bluetooth";
+    case fcc("usb "): return "usb";
+    case fcc("hdmi"):
+    case fcc("dprt"):
+    case fcc("thun"): return "hdmi";
+    case fcc("virt"):
+    case fcc("grup"):
+    case fcc("auto"): return "virtual";
+    default: return "other";
+  }
+}
 
 function outputDevice(): number {
   const a = audio();
@@ -320,6 +338,53 @@ export function setMicVolume(level: number): void {
   if (!audio().AudioObjectHasProperty(dev, ptr(vol))) throw new Error("the input device has no software volume");
   const f = new Float32Array([Math.max(0, Math.min(1, level))]);
   if (audio().AudioObjectSetPropertyData(dev, ptr(vol), 0, null, 4, ptr(f)) !== 0) throw new Error("could not set the input volume");
+}
+
+/** Lists available CoreAudio output and input devices, marking current defaults and transport hints. */
+export function listAudioDevices(): AudioDevice[] {
+  return pooled(() => {
+    const defaultOut = u32(SYSTEM, "dOut") ?? 0;
+    const defaultIn = u32(SYSTEM, "dIn ") ?? 0;
+    const devices: AudioDevice[] = [];
+    for (const dev of idList(SYSTEM, "dev#")) {
+      if (u32(dev, "hidd") === 1) continue;
+      const name = cfStringProp(dev, "lnam").trim();
+      if (!name) continue;
+      const uid = cfStringProp(dev, "uid ").trim() || String(dev);
+      const hasOut = idList(dev, "stm#", "outp").length > 0;
+      const hasIn = idList(dev, "stm#", "inpt").length > 0;
+      if (!hasOut && !hasIn) continue;
+      const tran = u32(dev, "tran");
+      const transport = tran !== null ? macTransportFromCode(tran) : "other";
+      if (hasOut) devices.push({ id: uid, name, kind: "output", isDefault: dev === defaultOut, transport });
+      if (hasIn) devices.push({ id: uid, name, kind: "input", isDefault: dev === defaultIn, transport });
+    }
+    return devices;
+  });
+}
+
+/** Switches the macOS system default output ("dOut") or input ("dIn ") CoreAudio device by UID. */
+export function setDefaultAudioDevice(id: string, kind: "output" | "input"): void {
+  const target = String(id ?? "").trim();
+  if (!target) throw new Error("audio device id is required");
+  pooled(() => {
+    const scope = kind === "input" ? "inpt" : "outp";
+    let matched = 0;
+    for (const dev of idList(SYSTEM, "dev#")) {
+      if (idList(dev, "stm#", scope).length === 0) continue;
+      const uid = cfStringProp(dev, "uid ").trim() || String(dev);
+      if (uid === target) {
+        matched = dev;
+        break;
+      }
+    }
+    if (!matched) throw new Error("audio device not found");
+    const sel = kind === "input" ? "dIn " : "dOut";
+    const val = new Uint32Array([matched]);
+    if (audio().AudioObjectSetPropertyData(SYSTEM, ptr(addr(sel, "glob")), 0, null, 4, ptr(val)) !== 0) {
+      throw new Error("could not set default audio device");
+    }
+  });
 }
 
 // ---------- CoreMediaIO: is any camera in use (On Air) ----------

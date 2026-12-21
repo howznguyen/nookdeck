@@ -5,6 +5,16 @@ import type { GpuStats, MemDetail, NetCounters } from "../stats";
 import type { ProcessInfo, ProcessSort } from "../processes";
 import type { AppInfo } from "../icons";
 
+export type AudioTransport = "builtin" | "bluetooth" | "usb" | "hdmi" | "virtual" | "other";
+
+export interface AudioDevice {
+  id: string;
+  name: string;
+  kind: "output" | "input";
+  isDefault: boolean;
+  transport?: AudioTransport;
+}
+
 /** Keys and typing, OS actions: the operations that differ per OS. */
 export interface Platform {
   readonly id: NodeJS.Platform;
@@ -83,6 +93,10 @@ export interface Platform {
   activateApp(id: string): Promise<boolean>;
   /** Which of these apps run (macOS bundle ids); [] where the OS is not asked. */
   runningApps(ids: string[]): Promise<string[]>;
+  /** Available audio output and input devices on this computer. */
+  listAudioDevices?(): Promise<AudioDevice[]>;
+  /** Switches the system default output or input audio device. */
+  setDefaultAudioDevice?(id: string, kind: "output" | "input"): Promise<void>;
 }
 
 export interface AvUsage {
