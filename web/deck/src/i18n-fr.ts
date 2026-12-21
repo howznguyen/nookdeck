@@ -22,6 +22,8 @@ export const FR: { [en: string]: string } = {
   "Burn-in shift": "Anti-marquage",
   "Moves the grid 2 px every 3 minutes": "Décale la grille de 2 px toutes les 3 minutes",
   "Night dim": "Atténuation de nuit",
+  "Auto night": "Mode nuit auto",
+  "After {0} min PC idle": "Après {0} min d'inactivité du PC",
   "Fewer effects, smoother on old phones": "Moins d'effets, plus fluide sur les anciens téléphones",
   "Lite mode": "Mode léger",
   "Screen & alarms": "Écran et alarmes",

@@ -46,6 +46,8 @@ export interface ClientState {
   sounds?: { [id: string]: { at: number; durMs?: number } }
   /** when the agent last sent {type:'sleep'} (a button locked the computer): the deck goes black until tapped */
   sleepAt?: number
+  /** computer idle state pushed by the agent ({type:'pc-idle', idle}) */
+  pcIdle?: boolean
   /** On Air, mic and camera (contract message `onair`) */
   onair?: OnAirMsg
 }
@@ -373,6 +375,7 @@ export class DeckClient {
   private onMessage(msg: any) {
     switch (msg.type) {
       case 'hello':
+        if (this.state.pcIdle) this.set({ pcIdle: false })
         if (typeof msg.platform === 'string') {
           setPlatform(msg.platform)
           this.set({ platform: msg.platform })
@@ -403,6 +406,9 @@ export class DeckClient {
       }
       case 'sleep':
         this.set({ sleepAt: Date.now() })
+        break
+      case 'pc-idle':
+        this.set({ pcIdle: msg.idle === true })
         break
       case 'onair': {
         const o = parseOnAir(msg)
@@ -567,7 +573,7 @@ export class DeckClient {
     store.del(K_DEVICE)
     this.token = null
     this.teardown()
-    this.set({ status: 'pair', layout: null, stats: null, media: null, lastMedia: null, ai: null, perms: [], questions: [], notice, hass: undefined, weather: undefined, pushed: undefined, plugins: undefined, notes: undefined, goto: null, modeOverride: null })
+    this.set({ status: 'pair', layout: null, stats: null, media: null, lastMedia: null, ai: null, perms: [], questions: [], notice, hass: undefined, weather: undefined, pushed: undefined, plugins: undefined, notes: undefined, goto: null, modeOverride: null, pcIdle: false })
   }
 
   private failPending(error: string) {

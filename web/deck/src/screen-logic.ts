@@ -1,5 +1,5 @@
 /** Pure logic for lite mode, dim schedule, standby and alarms. No DOM except the localStorage / navigator reads, no deck imports. */
-import type { Alarm, HeaderMode, ScreenSettings } from './types'
+import type { Alarm, AutoIdleMode, HeaderMode, ScreenSettings, StandbyStyle } from './types'
 
 export interface LocalScreen {
   lite?: 'auto' | 'on' | 'off'
@@ -10,6 +10,8 @@ export interface LocalScreen {
   shift?: boolean
   /** false = no night dim on this phone (the dim behind the standby clock stays) */
   nightDim?: boolean
+  /** false = ignore computer idle auto-night on this phone */
+  autoIdle?: boolean
   /** full-screen ON AIR sign on this phone while On Air is on (off unless switched on here) */
   onAirFull?: boolean
 }
@@ -85,15 +87,30 @@ export function keepAwakeOn(s: ScreenSettings | undefined): boolean {
   return !(s && s.keepAwake === false)
 }
 
+export function standbyStyleOf(s: ScreenSettings | undefined): StandbyStyle {
+  const st = s && s.standby ? s.standby.style : undefined
+  return st === 'analog' || st === 'words' || st === 'dither' ? st : 'digital'
+}
+
 export function standbyCfg(s: ScreenSettings | undefined) {
   const sb = s && s.standby
   if (!sb || !sb.enabled) return null
   if (localScreen().standby === false) return null
   return {
     afterMin: Math.min(120, Math.max(1, Math.round(sb.afterMin || 5))),
-    style: sb.style === 'analog' || sb.style === 'words' ? sb.style : ('digital' as 'digital' | 'analog' | 'words'),
+    style: standbyStyleOf(s),
     showDate: sb.showDate !== false,
     showNext: sb.showNext !== false,
+  }
+}
+
+export function autoIdleCfg(s: ScreenSettings | undefined): { afterMin: number; mode: AutoIdleMode } | null {
+  const a = s && s.autoIdle
+  if (!a || !a.enabled) return null
+  if (localScreen().autoIdle === false) return null
+  return {
+    afterMin: Math.min(120, Math.max(1, Math.round(a.afterMin || 5))),
+    mode: a.mode === 'dim' || a.mode === 'sleep' ? a.mode : 'standby',
   }
 }
 

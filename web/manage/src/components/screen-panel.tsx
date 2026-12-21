@@ -15,9 +15,10 @@ import type { ScreenshotChoice } from "@shared/screenshot";
 import { previewAlarmSound } from "@/lib/alarm-preview";
 import { getLanguage, t, useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { ALARMS_MAX, type Alarm, type AlarmSoundId, type DeviceInfo, type Layout, type ScreenSettings } from "@/types";
+import { ALARMS_MAX, type Alarm, type AlarmSoundId, type AutoIdleMode, type DeviceInfo, type Layout, type ScreenSettings, type StandbyStyle } from "@/types";
 
-const STANDBY_DEFAULT = { enabled: false, afterMin: 5, style: "digital" as const, showDate: true, showNext: true };
+const STANDBY_DEFAULT: NonNullable<ScreenSettings["standby"]> = { enabled: false, afterMin: 5, style: "digital", showDate: true, showNext: true };
+const AUTO_IDLE_DEFAULT: NonNullable<ScreenSettings["autoIdle"]> = { enabled: false, afterMin: 5, mode: "standby" };
 /** What the Night dim switch fills in when it is turned on. */
 const NIGHT_DEFAULT = { from: "23:00", to: "07:00" };
 const clampInt = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v) || lo));
@@ -56,8 +57,8 @@ function SwitchRow({ id, label, checked, onChange }: { id: string; label: string
   );
 }
 
-/** Little clock drawings for the three standby styles. */
-const standbyArt = (): { value: "digital" | "analog" | "words"; label: string; art: ReactNode }[] => [
+/** Little clock drawings for the four standby styles. */
+const standbyArt = (): { value: StandbyStyle; label: string; art: ReactNode }[] => [
   { value: "digital", label: t("Digital"), art: <span aria-hidden className="grid h-9 w-14 place-items-center rounded-[5px] bg-black font-mono text-[11px] text-zinc-300">12:30</span> },
   {
     value: "analog", label: t("Analog"),
@@ -68,6 +69,18 @@ const standbyArt = (): { value: "digital" | "analog" | "words"; label: string; a
     ),
   },
   { value: "words", label: t("Words"), art: <span aria-hidden className="grid h-9 w-14 place-items-center rounded-[5px] bg-black px-1 text-center text-[8px] leading-[1.1] text-zinc-300">half past twelve</span> },
+  {
+    value: "dither", label: t("Dither"),
+    art: (
+      <span aria-hidden className="grid h-9 w-14 place-items-center overflow-hidden rounded-[5px] bg-black font-mono text-[7px] leading-[1.05] tracking-tight text-zinc-300">
+        <span className="select-none text-center">
+          <span className="block text-zinc-600">· . : · .</span>
+          <span className="block font-bold text-zinc-300">##:##</span>
+          <span className="block text-zinc-600">. · : . ·</span>
+        </span>
+      </span>
+    ),
+  },
 ];
 
 function useDevices(): DeviceInfo[] {
@@ -147,6 +160,7 @@ export function ScreenPanel({ layout, pageId, update, orientation, onOrientation
   const devices = useDevices();
   const screen: ScreenSettings = layout.theme?.screen ?? {};
   const standby = { ...STANDBY_DEFAULT, ...screen.standby };
+  const autoIdle = { ...AUTO_IDLE_DEFAULT, ...screen.autoIdle };
   const dim = screen.dim ?? { level: 0.6 };
   const night = !!(dim.from || dim.to);
   const alarms = layout.alarms ?? [];
@@ -208,7 +222,7 @@ export function ScreenPanel({ layout, pageId, update, orientation, onOrientation
                 <Field label={t("Start after (minutes)")} id="s-after">
                   <Input id="s-after" type="number" min={1} max={120} className="w-28" value={standby.afterMin} onChange={(e) => setScreen({ standby: { ...standby, afterMin: clampInt(Number(e.target.value), 1, 120) } })} />
                 </Field>
-                <OptionCards label={t("Clock style")} value={standby.style} onChange={(v) => setScreen({ standby: { ...standby, style: v } })} options={standbyArt()} />
+                <OptionCards label={t("Clock style")} cols={4} value={standby.style} onChange={(v) => setScreen({ standby: { ...standby, style: v } })} options={standbyArt()} />
                 <SwitchRow id="s-date" label={t("Show the date")} checked={standby.showDate !== false} onChange={(v) => setScreen({ standby: { ...standby, showDate: v } })} />
                 <SwitchRow id="s-next" label={t("Show the next alarm")} checked={standby.showNext !== false} onChange={(v) => setScreen({ standby: { ...standby, showNext: v } })} />
               </>
@@ -225,6 +239,28 @@ export function ScreenPanel({ layout, pageId, update, orientation, onOrientation
                 <Field label={t("Dim from")} id="s-from"><Input id="s-from" type="time" value={dim.from ?? ""} onChange={(e) => setDim({ from: e.target.value || undefined })} /></Field>
                 <Field label={t("Dim until")} id="s-to"><Input id="s-to" type="time" value={dim.to ?? ""} onChange={(e) => setDim({ to: e.target.value || undefined })} /></Field>
               </div>
+            )}
+            <SwitchRow id="s-auto-idle" label={t("Auto night when computer is idle")} checked={autoIdle.enabled} onChange={(v) => setScreen({ autoIdle: { ...autoIdle, enabled: v } })} />
+            <p className="-mt-2 text-xs text-muted-foreground">{t("Automatically dims, shows the standby clock, or blacks out the phone after your computer has been idle, and wakes it when you return.")}</p>
+            {autoIdle.enabled && (
+              <>
+                <Field label={t("Idle after (minutes)")} id="s-auto-idle-min">
+                  <Input id="s-auto-idle-min" type="number" min={1} max={120} className="w-28" value={autoIdle.afterMin} onChange={(e) => setScreen({ autoIdle: { ...autoIdle, afterMin: clampInt(Number(e.target.value), 1, 120) } })} />
+                </Field>
+                <Field label={t("When computer is idle")} id="s-auto-idle-mode">
+                  <SegmentedControl
+                    size="sm"
+                    aria-label={t("When computer is idle")}
+                    value={autoIdle.mode}
+                    onValueChange={(v) => setScreen({ autoIdle: { ...autoIdle, mode: v as AutoIdleMode } })}
+                    options={[
+                      { value: "dim", label: t("Dim") },
+                      { value: "standby", label: t("Standby") },
+                      { value: "sleep", label: t("Black screen") },
+                    ]}
+                  />
+                </Field>
+              </>
             )}
             <Slider label={t("Dim level")} min={0} max={0.9} step={0.05} value={dim.level} formatValue={(v) => `${Math.round(v * 100)}%`} onValueChange={(v) => { setDimPreview(true); setDim({ level: Math.round(v * 100) / 100 }); }} />
             <p className="-mt-2 text-xs text-muted-foreground">{dim.from && dim.to ? t("Dims every day from {from} to {to}.", { from: dim.from, to: dim.to }) : t("No schedule: the screen only dims in standby.")}</p>

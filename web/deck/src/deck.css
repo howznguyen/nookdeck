@@ -3940,6 +3940,13 @@
 .pd-sb__words { font-size: 8vmin; line-height: 1.25; font-weight: 300; color: #9aa0a8; padding: 0 4vmin; }
 .pd-sb__words small { display: block; font-size: 0.5em; color: #6b7078; margin-top: 0.3em; }
 .pd-sb__analog { width: 52vmin; height: 52vmin; }
+.pd-sb--dither .pd-sb__in { width: 100%; height: 100%; max-width: 100%; padding: 6vmin 4vmin; box-sizing: border-box; -webkit-justify-content: center; justify-content: center; }
+.pd-sb__dt { position: relative; width: 100%; -webkit-flex: 1 1 auto; flex: 1 1 auto; min-height: 80px; }
+.pd-sb__dtg { color: #9aa0a8; }
+.pd-sb__dtg .pd-dt__k0 { color: #525760; opacity: 0.25; }
+.pd-sb__dtg .pd-dt__k1 { color: #9aa0a8; font-weight: 800; }
+.pd-sb__dtg .pd-dt__k3 { color: #9aa0a8; opacity: 0.45; }
+.pd-sb__dtg .pd-dt__k2 { color: #6b7078; font-weight: 500; }
 .pd-sb__date { margin-top: 3vmin; font-size: 5vmin; color: #6b7078; }
 .pd-sb__next { margin-top: 2vmin; font-size: 4vmin; color: #5d626a; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
 .pd-sb__next svg { margin-right: 6px; }
@@ -4106,6 +4113,8 @@
 .pd-root[data-pd-theme='light'] .pd-sb__date, .pd-root[data-pd-theme='light'] .pd-sb__next { color: var(--pd-muted); }
 .pd-root[data-pd-theme='light'] .pd-sb__analog line, .pd-root[data-pd-theme='light'] .pd-sb__analog circle { stroke: var(--pd-text); }
 .pd-root[data-pd-theme='light'] .pd-sb__analog circle { fill: var(--pd-text); }
+.pd-root[data-pd-theme='light'] .pd-sb__dtg, .pd-root[data-pd-theme='light'] .pd-sb__dtg .pd-dt__k1, .pd-root[data-pd-theme='light'] .pd-sb__dtg .pd-dt__k3 { color: var(--pd-text); }
+.pd-root[data-pd-theme='light'] .pd-sb__dtg .pd-dt__k0, .pd-root[data-pd-theme='light'] .pd-sb__dtg .pd-dt__k2 { color: var(--pd-muted); }
 
 /* screen care: while the night layer is up it takes the tap, so the first touch lifts the dim and presses nothing */
 .pd-dim.pd-dim--tap { pointer-events: auto; cursor: pointer; touch-action: none; -ms-touch-action: none; -webkit-tap-highlight-color: transparent; }

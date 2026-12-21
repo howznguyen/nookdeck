@@ -22,7 +22,7 @@ import { coreTileOf, previewSlot } from './plugin-logic'
 import { CameraView, setCameraBase } from './camera'
 import { previewSound } from './alarm-sound'
 import type { PluginSlot } from './plugin-logic'
-import { awakeHintDismissed, awakeHintNeeded, browserShiftHost, dismissAwakeHint, headerMode, inNookdeckApp, askAppOrientation, keepAwakeOn, liteOn, localScreen, onLocalScreen, runShift, shiftOn } from './screen-logic'
+import { autoIdleCfg, awakeHintDismissed, awakeHintNeeded, browserShiftHost, dismissAwakeHint, headerMode, inNookdeckApp, askAppOrientation, keepAwakeOn, liteOn, localScreen, onLocalScreen, runShift, shiftOn } from './screen-logic'
 import type { PermissionRequest, QuestionRequest, WeatherData, PushedValue, Notice, GotoReq, HassEntity, HassState, IconAssets, AiData, Item, Layout, Media, MediaCommand, Orientation, Page, Stats, Theme, TileStyle } from './types'
 
 export { Icon }
@@ -1288,9 +1288,16 @@ export function Deck(props: DeckProps) {
   useEffect(() => {
     flashDots()
   }, [pageIdx])
-  // a button locked the computer: black screen, no wake lock, until a tap (the agent sends {type:'sleep'})
+  // a button locked the computer, or PC idle sleep mode: black screen, no wake lock, until a tap or PC activity resumes
   const [wokeAt, setWokeAt] = useState(0)
-  const asleep = !preview && !!st.sleepAt && st.sleepAt > wokeAt
+  const aiCfg = autoIdleCfg(scrSet)
+  const pcIdle = !preview && !!st.pcIdle && !!aiCfg
+  const [idleWoke, setIdleWoke] = useState(false)
+  useEffect(() => {
+    if (!pcIdle) setIdleWoke(false)
+  }, [pcIdle])
+  const pcIdleSleep = pcIdle && !idleWoke && !!aiCfg && aiCfg.mode === 'sleep'
+  const asleep = (!preview && !!st.sleepAt && st.sleepAt > wokeAt) || pcIdleSleep
 
   // screen wake lock
   const keepAwake = keepAwakeOn(st.layout && st.layout.theme ? st.layout.theme.screen : undefined) && !asleep
@@ -2395,9 +2402,9 @@ export function Deck(props: DeckProps) {
           </div>
         </div>
       </div>
-      {st.status !== 'pair' ? <ScreenLayer settings={theme.screen} alarms={st.layout ? st.layout.alarms : undefined} preview={preview} pvFlags={preview ? pv.np.split(',') : undefined} asleep={asleep} /> : null}
+      {st.status !== 'pair' ? <ScreenLayer settings={theme.screen} alarms={st.layout ? st.layout.alarms : undefined} preview={preview} pvFlags={preview ? pv.np.split(',') : undefined} asleep={asleep} pcIdle={pcIdle} /> : null}
       {!preview && !asleep && st.status !== 'pair' && st.onair && signVisible(onAirFull, st.onair, peekUntil, Date.now()) ? <OnAirSign onair={st.onair} onPeek={() => setPeekUntil(Date.now() + PEEK_MS)} /> : null}
-      {asleep ? <div class="pd-sleep" role="button" aria-label={t('Tap to wake')} data-part="sleep" onClick={(e) => { e.stopPropagation(); setWokeAt(Date.now()) }} /> : null}
+      {asleep ? <div class="pd-sleep" role="button" aria-label={t('Tap to wake')} data-part="sleep" onClick={(e) => { e.stopPropagation(); setWokeAt(Date.now()); if (pcIdleSleep) setIdleWoke(true) }} /> : null}
     </div>
   )
 }

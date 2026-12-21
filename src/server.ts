@@ -183,6 +183,8 @@ export interface StartOptions {
   /** How long GET /api/doctor waits for the first Claude quota read (default 5000). */
   doctorWaitMs?: number;
   idleSeconds?: () => Promise<number | null>;
+  /** PC idle poll interval when autoIdle is enabled and a phone is connected (default 5000 ms). */
+  autoIdlePollMs?: number;
   questionTimeoutMs?: number;
   /** Plugin store and the network/shell the plugins use (tests: temp dirs and fakes). */
   plugins?: PluginStore;
@@ -294,7 +296,7 @@ export async function startServer(opts: StartOptions = {}) {
   let layoutAssets: Record<string, any> = await icons.layoutAssets(layout).catch(() => ({}));
   /** The layout and its icons as WebSocket messages (big icon maps go in parts first: see ws-frames.ts). */
   const sendLayout = (ws: ServerWebSocket<WsData>) => { try { for (const f of layoutFrames(layout, layoutAssets)) ws.send(f); } catch {} };
-  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); };
+  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); syncAutoIdleNeed(); };
   let catalogGz: Uint8Array | undefined;
   const sounds = opts.sounds ?? new SoundLibrary();
   const player = new SoundPlayer({ spawn: opts.soundSpawn, which: opts.soundWhich, onChange: (ids) => broadcast({ type: "sounds-playing", ids }) });
@@ -599,6 +601,48 @@ export async function startServer(opts: StartOptions = {}) {
     }
   }
   syncStatsNeed();
+
+  // ----- auto night / PC idle sync: polled only while sockets.size > 0 && autoIdle.enabled -----
+  const readAutoIdleSeconds = opts.idleSeconds ?? (() => platform.idleSeconds());
+  let autoIdleTimer: ReturnType<typeof setInterval> | undefined;
+  let autoIdleBusy = false;
+  let pcIdle = false;
+  const pollAutoIdle = async () => {
+    if (stopped || autoIdleBusy) return;
+    if (sockets.size === 0 || layout.theme?.screen?.autoIdle?.enabled !== true) return;
+    autoIdleBusy = true;
+    try {
+      const sec = await readAutoIdleSeconds().catch(() => null);
+      if (stopped || sockets.size === 0 || layout.theme?.screen?.autoIdle?.enabled !== true) return;
+      if (sec === null || !Number.isFinite(sec)) return;
+      const afterMin = layout.theme.screen.autoIdle.afterMin;
+      const thresholdSec = Math.min(120, Math.max(1, Number.isFinite(afterMin) ? afterMin : 5)) * 60;
+      const next = sec >= thresholdSec;
+      if (next !== pcIdle) {
+        pcIdle = next;
+        broadcast({ type: "pc-idle", idle: pcIdle });
+      }
+    } finally {
+      autoIdleBusy = false;
+    }
+  };
+  function syncAutoIdleNeed(): void {
+    const need = !stopped && sockets.size > 0 && layout.theme?.screen?.autoIdle?.enabled === true;
+    if (need && !autoIdleTimer) {
+      void pollAutoIdle();
+      autoIdleTimer = setInterval(() => void pollAutoIdle(), opts.autoIdlePollMs ?? 5000);
+      (autoIdleTimer as any).unref?.();
+    } else if (!need) {
+      if (autoIdleTimer) {
+        clearInterval(autoIdleTimer);
+        autoIdleTimer = undefined;
+      }
+      if (pcIdle) {
+        pcIdle = false;
+        if (!stopped && sockets.size > 0) broadcast({ type: "pc-idle", idle: false });
+      }
+    }
+  }
 
   // ----- media: polled only while at least one socket is connected -----
   const tracker = new MediaTracker({ read: deps.readMedia, artwork: deps.fetchArtwork });
@@ -1938,6 +1982,8 @@ export async function startServer(opts: StartOptions = {}) {
         syncOnAirNeed();
         syncFrontAppNeed();
         syncStatsNeed();
+        if (pcIdle) send(ws, { type: "pc-idle", idle: true });
+        syncAutoIdleNeed();
         if (themeOverride) send(ws, { type: "theme-override", mode: themeOverride });
         { const pi = pluginRuntime.snapshot(); if (Object.keys(pi).length) send(ws, { type: "plugin", items: pi }); }
         pluginRuntime.setActive(true);
@@ -2067,6 +2113,7 @@ export async function startServer(opts: StartOptions = {}) {
         syncOnAirNeed();
         syncFrontAppNeed();
         syncStatsNeed();
+        syncAutoIdleNeed();
         if (unusualClose(code)) {
           console.error(`websocket closed by device ${ws.data.deviceId ?? "?"}: ${code}${reason ? " " + reason : ""}`);
           drops.add({ at: Date.now(), code, reason: String(reason ?? "").slice(0, 120), device: ws.data.deviceId ?? "?" });
@@ -2093,6 +2140,7 @@ export async function startServer(opts: StartOptions = {}) {
     onair,
     stop() {
       stopped = true;
+      syncAutoIdleNeed();
       void lastMedia.persist(true);
       stopMediaLoop();
       pluginRuntime.stop();

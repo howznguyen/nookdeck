@@ -231,7 +231,31 @@ describe("theme.screen and layout.alarms", () => {
     expect(() => validateLayout(withScreen({ standby: { style: "flip" } }))).toThrow("standby.style");
     expect(() => validateLayout(withScreen({ dim: { level: 0.95 } }))).toThrow("dim.level");
     expect(() => validateLayout(withScreen({ dim: { from: "25:00" } }))).toThrow("theme.screen.dim.from must be HH:MM");
+    expect(() => validateLayout(withScreen({ autoIdle: "bad" }))).toThrow("theme.screen.autoIdle");
+    expect(() => validateLayout(withScreen({ autoIdle: { enabled: "yes" } }))).toThrow("theme.screen.autoIdle.enabled");
+    expect(() => validateLayout(withScreen({ autoIdle: { afterMin: 0 } }))).toThrow("theme.screen.autoIdle.afterMin");
+    expect(() => validateLayout(withScreen({ autoIdle: { afterMin: 121 } }))).toThrow("theme.screen.autoIdle.afterMin");
+    expect(() => validateLayout(withScreen({ autoIdle: { afterMin: 2.5 } }))).toThrow("theme.screen.autoIdle.afterMin");
+    expect(() => validateLayout(withScreen({ autoIdle: { mode: "off" } }))).toThrow("theme.screen.autoIdle.mode");
     expect(() => validateLayout(withScreen("x"))).toThrow("theme.screen must be an object");
+  });
+
+  test("screen accepts dither standby style and autoIdle settings", () => {
+    const l = validateLayout(withScreen({
+      standby: { enabled: true, afterMin: 10, style: "dither" },
+      autoIdle: { enabled: true, afterMin: 15, mode: "dim", extra: 1 },
+    }));
+    expect(l.theme?.screen).toEqual({
+      standby: { enabled: true, afterMin: 10, style: "dither" },
+      autoIdle: { enabled: true, afterMin: 15, mode: "dim" },
+    });
+    expect(validateLayout(JSON.parse(JSON.stringify(l)))).toEqual(l);
+
+    const defaults = validateLayout(withScreen({ autoIdle: {} }));
+    expect(defaults.theme?.screen?.autoIdle).toEqual({ enabled: false, afterMin: 5, mode: "standby" });
+
+    const sleep = validateLayout(withScreen({ autoIdle: { enabled: true, afterMin: 1, mode: "sleep" } }));
+    expect(sleep.theme?.screen?.autoIdle).toEqual({ enabled: true, afterMin: 1, mode: "sleep" });
   });
 
   test("alarms: valid ones round-trip with defaults and clean-up", () => {

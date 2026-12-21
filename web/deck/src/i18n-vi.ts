@@ -22,6 +22,8 @@ export const VI: { [en: string]: string } = {
   "Burn-in shift": "Dịch chống lưu ảnh",
   "Moves the grid 2 px every 3 minutes": "Dịch lưới 2 px mỗi 3 phút",
   "Night dim": "Giảm sáng ban đêm",
+  "Auto night": "Tự động ban đêm",
+  "After {0} min PC idle": "Sau {0} phút máy tính rảnh",
   "Fewer effects, smoother on old phones": "Ít hiệu ứng hơn, mượt hơn trên máy cũ",
   "Lite mode": "Chế độ nhẹ",
   "Screen & alarms": "Màn hình & báo thức",

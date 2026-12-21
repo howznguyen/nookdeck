@@ -273,6 +273,14 @@ export type Item =
 
 export type ThemeOrientation = "landscape" | "portrait" | "auto";
 
+export type StandbyStyle = "digital" | "analog" | "words" | "dither";
+export type AutoIdleMode = "dim" | "standby" | "sleep";
+export interface AutoIdleSettings {
+  enabled: boolean;
+  afterMin: number;
+  mode: AutoIdleMode;
+}
+
 export interface ScreenSettings {
   lite?: "auto" | "on" | "off";
   keepAwake?: boolean;
@@ -288,9 +296,10 @@ export interface ScreenSettings {
   lockSleep?: "phone" | "all" | "off";
   /** the screenshot tool of buttons that do not pick their own; missing = the first installed known app, else the system tool */
   screenshot?: ScreenshotChoice;
-  standby?: { enabled: boolean; afterMin: number; style: "digital" | "analog" | "words"; showDate?: boolean; showNext?: boolean };
+  standby?: { enabled: boolean; afterMin: number; style: StandbyStyle; showDate?: boolean; showNext?: boolean };
   /** Black overlay opacity 0..0.9; from/to "HH:MM" is the schedule (may wrap midnight); both missing = never auto-dim. */
   dim?: { level: number; from?: string; to?: string };
+  autoIdle?: AutoIdleSettings;
 }
 
 export type AlarmSoundId = "chime" | "birds" | "soft" | "none";

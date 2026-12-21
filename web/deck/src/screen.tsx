@@ -1,11 +1,13 @@
 /** Standby clock, dim overlay, keep awake and the friendly alarm. One component with its own timer so the deck does not re-render each second. */
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { t, getLang } from './i18n'
 import { Icon } from './icon'
 import { timeWordsIn } from './clock-words'
+import { reducedMotion } from './knowns'
+import { ditherLayout, fillNoise, glyphLayer, runsOf } from './dither-logic'
 import { NOSLEEP_MP4 } from './nosleep-video'
 import { audioState, playAlarm, previewSound, unlockAudio } from './alarm-sound'
-import { active, alarmsOn, headerMode, deviceId, dimLevel, inDimWindow, keepAwakeOn, liteOn, localScreen, markFired, myAlarms, nightDimOn, shiftOn, onLocalScreen, pad2, RING_MS, saveLocalScreen, standbyCfg, sunriseColor, upcoming, type Due } from './screen-logic'
+import { active, alarmsOn, autoIdleCfg, headerMode, deviceId, dimLevel, inDimWindow, keepAwakeOn, liteOn, localScreen, markFired, myAlarms, nightDimOn, shiftOn, onLocalScreen, pad2, RING_MS, saveLocalScreen, standbyCfg, standbyStyleOf, sunriseColor, upcoming, type Due } from './screen-logic'
 import type { Alarm, ScreenSettings } from './types'
 
 const DIM_LIFT_MS = 30000
@@ -50,6 +52,68 @@ function AnalogFace(props: { d: Date }) {
   )
 }
 
+/** 4x4 Bayer ordered-dither monospace clock on pure black OLED standby, subtle muted ink, respects reducedMotion(). */
+function DitherStandbyFace(props: { d: Date; now: number }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ w: 320, h: 180 })
+  useEffect(() => {
+    const measure = () => {
+      const el = ref.current
+      if (!el || !el.clientWidth || !el.clientHeight) return
+      const w = Math.round(el.clientWidth)
+      const h = Math.round(el.clientHeight)
+      setSize((s) => (s.w === w && s.h === h ? s : { w: w, h: h }))
+    }
+    measure()
+    const t0 = window.setTimeout(measure, 120)
+    window.addEventListener('resize', measure)
+    window.addEventListener('orientationchange', measure)
+    return () => {
+      clearTimeout(t0)
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('orientationchange', measure)
+    }
+  }, [])
+  const hh = pad2(props.d.getHours())
+  const mm = pad2(props.d.getMinutes())
+  const W = Math.max(80, size.w)
+  const H = Math.max(60, size.h)
+  const key = W + 'x' + H + '|' + hh + mm
+  const L = useMemo(() => ditherLayout(W, H, { hh: hh, mm: mm, ss: '', ap: '', label: '', date: '' }), [key])
+  const layer = useMemo(() => glyphLayer(L), [L])
+  const still = reducedMotion()
+  const seed = 19 + W * 131 + H
+  const tick = still ? 0 : Math.floor(props.now / 1000)
+  const grid = useMemo(() => fillNoise(layer, seed, tick), [layer, seed, tick])
+  return (
+    <div class="pd-sb__dt" ref={ref}>
+      <pre
+        class="pd-dt__g pd-sb__dtg"
+        role="img"
+        aria-label={hh + ':' + mm}
+        style={{
+          fontSize: L.f + 'px',
+          lineHeight: L.cellH + 'px',
+          left: L.offX + 'px',
+          top: L.offY + 'px',
+          width: L.cols * L.cellW + 'px',
+          height: L.rows * L.cellH + 'px',
+        }}
+      >
+        {grid.chars.map((row, r) => (
+          <div key={r} class="pd-dt__r">
+            {runsOf(row, grid.kinds[r]).map((run, i) => (
+              <span key={i} class={'pd-dt__k' + run.k}>
+                {run.t}
+              </span>
+            ))}
+          </div>
+        ))}
+      </pre>
+    </div>
+  )
+}
+
 function nextText(due: Due | undefined, now: number): string {
   if (!due) return ''
   const d = new Date(due.at)
@@ -65,6 +129,8 @@ export interface ScreenLayerProps {
   pvFlags?: string[]
   /** the phone sleeps (a button locked the computer): no keep-awake video */
   asleep?: boolean
+  /** the computer is idle (from agent {type:'pc-idle', idle}) */
+  pcIdle?: boolean
 }
 
 export function ScreenLayer(props: ScreenLayerProps) {
@@ -74,6 +140,8 @@ export function ScreenLayer(props: ScreenLayerProps) {
   const [, bump] = useState(0)
   const lastTouch = useRef(Date.now())
   const standbyRef = useRef(false)
+  const prevPcIdle = useRef(false)
+  const pcIdleWoke = useRef(false)
   const dismissed = useRef<{ [key: string]: true }>({})
   const snz = useRef<{ alarm: Alarm; until: number } | null>(null)
   const ringSince = useRef(0)
@@ -83,6 +151,16 @@ export function ScreenLayer(props: ScreenLayerProps) {
   const dev = deviceId()
   const mine = alarmsOn() ? myAlarms(props.alarms, dev) : []
   const cfg = standbyCfg(s)
+  const ai = autoIdleCfg(s)
+  if (!!props.pcIdle !== prevPcIdle.current) {
+    if (!props.pcIdle) {
+      pcIdleWoke.current = false
+      lastTouch.current = Date.now()
+    } else {
+      pcIdleWoke.current = false
+    }
+    prevPcIdle.current = !!props.pcIdle
+  }
 
   useEffect(() => onLocalScreen(() => bump((x) => x + 1)), [])
 
@@ -219,10 +297,13 @@ export function ScreenLayer(props: ScreenLayerProps) {
   ringSince.current = ringing ? ringStart : 0
 
   // timer: 1 s while something is on screen, else 5 s
-  const standby = preview ? flags.indexOf('standby') >= 0 : !!cfg && now - lastTouch.current >= cfg.afterMin * 60000 && !cur
+  const pcIdleActive = !preview && !!props.pcIdle && !!ai && !pcIdleWoke.current
+  const pcIdleStandby = pcIdleActive && !!ai && ai.mode === 'standby'
+  const pcIdleDim = pcIdleActive && !!ai && ai.mode === 'dim'
+  const standby = preview ? flags.indexOf('standby') >= 0 : ((!!cfg && now - lastTouch.current >= cfg.afterMin * 60000) || pcIdleStandby) && !cur
   standbyRef.current = standby
   const night = nightDimOn() && inDimWindow(s, new Date(now))
-  const dimWin = preview ? flags.indexOf('dim') >= 0 : night && now - lastTouch.current >= DIM_LIFT_MS
+  const dimWin = preview ? flags.indexOf('dim') >= 0 : (night && now - lastTouch.current >= DIM_LIFT_MS) || pcIdleDim
   const dimmed = standby || dimWin
   // the night layer takes the first tap itself, so no tile under it is pressed; standby and the alarm have their own
   const dimBlocks = !preview && dimWin && !standby && !cur && dimLevel(s) > 0
@@ -255,6 +336,7 @@ export function ScreenLayer(props: ScreenLayerProps) {
     if (e && e.preventDefault && e.cancelable !== false) e.preventDefault()
     lastTouch.current = Date.now()
     standbyRef.current = false
+    if (props.pcIdle) pcIdleWoke.current = true
     // a transparent catcher stays 350 ms so the synthesized click does not hit a tile
     catcher.current = Date.now() + 350
     setNow(Date.now())
@@ -262,9 +344,9 @@ export function ScreenLayer(props: ScreenLayerProps) {
   }
   const catching = !standby && Date.now() < catcher.current
 
-  const sbStyle = cfg ? cfg.style : preview ? 'digital' : 'digital'
-  const showDate = cfg ? cfg.showDate : true
-  const showNext = cfg ? cfg.showNext : true
+  const sbStyle = standbyStyleOf(s)
+  const showDate = s && s.standby && s.standby.showDate === false ? false : true
+  const showNext = s && s.standby && s.standby.showNext === false ? false : true
   const nx = showNext ? nextText(upcoming(mine, now)[0], now) : ''
   const mm = d.getMinutes()
   const drift = { transform: 'translate(' + ((mm % 5) - 2) + 'px,' + ((Math.floor(mm / 5) % 5) - 2) + 'px)', WebkitTransform: 'translate(' + ((mm % 5) - 2) + 'px,' + ((Math.floor(mm / 5) % 5) - 2) + 'px)' }
@@ -278,7 +360,7 @@ export function ScreenLayer(props: ScreenLayerProps) {
   return (
     <>
       {standby ? (
-        <div class="pd-sb" data-part="standby" role="presentation" onTouchStart={wakeFromStandby} onMouseDown={wakeFromStandby} onClick={(e) => e.preventDefault()}>
+        <div class={'pd-sb' + (sbStyle === 'dither' ? ' pd-sb--dither' : '')} data-part="standby" role="presentation" onTouchStart={wakeFromStandby} onMouseDown={wakeFromStandby} onClick={(e) => e.preventDefault()}>
           <div class="pd-sb__in" style={drift}>
             {sbStyle === 'analog' ? (
               <AnalogFace d={d} />
@@ -287,6 +369,8 @@ export function ScreenLayer(props: ScreenLayerProps) {
                 {words.text}
                 <small>{words.part}</small>
               </div>
+            ) : sbStyle === 'dither' ? (
+              <DitherStandbyFace d={d} now={now} />
             ) : (
               <div class="pd-sb__time">
                 {pad2(d.getHours())}
@@ -352,6 +436,8 @@ export function ScreenSheet(props: { settings?: ScreenSettings; alarms?: Alarm[]
   const shift = shiftOn(s)
   const nightSet = !!(s && s.dim && s.dim.from && s.dim.to)
   const nightOn = loc.nightDim !== false
+  const aiSet = !!(s && s.autoIdle && s.autoIdle.enabled)
+  const aiOn = loc.autoIdle !== false
   const mine = myAlarms(props.alarms, deviceId())
   const st = audioState()
   const seg = (v: 'auto' | 'on' | 'off', label: string) => (
@@ -419,6 +505,13 @@ export function ScreenSheet(props: { settings?: ScreenSettings; alarms?: Alarm[]
               <small>{nightSet && s && s.dim ? s.dim.from + ' - ' + s.dim.to : t('Off in the layout')}</small>
             </div>
             {sw(nightOn && nightSet, () => saveLocalScreen({ nightDim: !nightOn }), t('Night dim'))}
+          </div>
+          <div class="pd-scr__row">
+            <div class="pd-scr__t">
+              {t('Auto night')}
+              <small>{aiSet ? t('After {0} min PC idle', (s && s.autoIdle && s.autoIdle.afterMin) || 5) : t('Off in the layout')}</small>
+            </div>
+            {sw(aiOn && aiSet, () => saveLocalScreen({ autoIdle: !aiOn }), t('Auto night'))}
           </div>
           <div class="pd-scr__row">
             <div class="pd-scr__t">

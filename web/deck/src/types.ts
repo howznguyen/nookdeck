@@ -268,6 +268,15 @@ export interface Theme extends Look {
 
 export type HeaderMode = 'full' | 'minimal' | 'hidden'
 
+export type StandbyStyle = 'digital' | 'analog' | 'words' | 'dither'
+export type AutoIdleMode = 'dim' | 'standby' | 'sleep'
+export interface AutoIdleSettings {
+  enabled: boolean
+  /** PC idle minutes before auto night activates, 1..120; default 5 */
+  afterMin: number
+  mode: AutoIdleMode
+}
+
 export interface ScreenSettings {
   /** 'auto' = the deck decides (old iOS, <= 2 CPU cores, deviceMemory <= 2); default 'auto' */
   lite?: 'auto' | 'on' | 'off'
@@ -287,7 +296,7 @@ export interface ScreenSettings {
     enabled: boolean
     /** idle minutes (no touch) before standby, 1..120; default 5 */
     afterMin: number
-    style: 'digital' | 'analog' | 'words'
+    style: StandbyStyle
     showDate?: boolean
     showNext?: boolean
   }
@@ -298,6 +307,7 @@ export interface ScreenSettings {
     from?: string
     to?: string
   }
+  autoIdle?: AutoIdleSettings
 }
 
 export interface Alarm {

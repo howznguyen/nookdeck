@@ -287,8 +287,10 @@ export const HEADER_MODES: HeaderMode[] = ["full", "minimal", "hidden"];
 
 export type LiteMode = "auto" | "on" | "off";
 export const LITE_MODES: LiteMode[] = ["auto", "on", "off"];
-export type StandbyStyle = "digital" | "analog" | "words";
-export const STANDBY_STYLES: StandbyStyle[] = ["digital", "analog", "words"];
+export type StandbyStyle = "digital" | "analog" | "words" | "dither";
+export const STANDBY_STYLES: StandbyStyle[] = ["digital", "analog", "words", "dither"];
+export type AutoIdleMode = "dim" | "standby" | "sleep";
+export const AUTO_IDLE_MODES: AutoIdleMode[] = ["dim", "standby", "sleep"];
 export type SwipeThreshold = "normal" | "firm";
 export const SWIPE_THRESHOLDS: SwipeThreshold[] = ["normal", "firm"];
 
@@ -298,6 +300,11 @@ export interface StandbySettings {
   style: StandbyStyle;   // default "digital"
   showDate?: boolean;    // default true
   showNext?: boolean;    // show the next alarm under the clock; default true
+}
+export interface AutoIdleSettings {
+  enabled: boolean;      // default false
+  afterMin: number;      // 1..120 PC idle minutes; default 5
+  mode: AutoIdleMode;    // default "standby"
 }
 export interface DimSettings {
   level: number;         // 0..0.9 black overlay opacity; default 0.6
@@ -309,6 +316,7 @@ export interface ScreenSettings {
   keepAwake?: boolean;   // default true
   standby?: StandbySettings;
   dim?: DimSettings;
+  autoIdle?: AutoIdleSettings;
   /** Move the whole grid by up to 2 px every 3 minutes against burn-in. Missing = off; new layouts start with it on. */
   burnInShift?: boolean;
   /** Swiping past the last page goes to the first, and back from the first to the last. Missing = off. */
@@ -327,6 +335,7 @@ export const SCREEN_DEFAULTS = {
   keepAwake: true,
   standby: { enabled: false, afterMin: 5, style: "digital" as StandbyStyle, showDate: true, showNext: true },
   dim: { level: 0.6 },
+  autoIdle: { enabled: false, afterMin: 5, mode: "standby" as AutoIdleMode },
 };
 
 export type AlarmSound = "chime" | "birds" | "soft" | "none";
@@ -820,6 +829,17 @@ function validateScreen(v: any): ScreenSettings | undefined {
       level: m.level === undefined ? SCREEN_DEFAULTS.dim.level : num(m.level, "theme.screen.dim.level", 0, 0.9, false),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
+    };
+  }
+  if (v.autoIdle !== undefined && v.autoIdle !== null) {
+    const a = obj(v.autoIdle, "theme.screen.autoIdle");
+    const d = SCREEN_DEFAULTS.autoIdle;
+    const mode = a.mode ?? d.mode;
+    if (!AUTO_IDLE_MODES.includes(mode)) throw new Error(`theme.screen.autoIdle.mode must be one of ${AUTO_IDLE_MODES.join(", ")}`);
+    out.autoIdle = {
+      enabled: a.enabled === undefined ? d.enabled : bool(a.enabled, "theme.screen.autoIdle.enabled"),
+      afterMin: a.afterMin === undefined ? d.afterMin : num(a.afterMin, "theme.screen.autoIdle.afterMin", 1, 120),
+      mode,
     };
   }
   return out;
