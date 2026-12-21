@@ -1,3 +1,13 @@
+## Nookdeck 0.7.13
+
+Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
+
+### Fixed
+
+- **iOS: rapid consecutive swipes still jumping back on Safari 15+** (thanks to @atahanhaznedar, #30). iOS Safari suppresses `touchstart` on the scroll strip during deceleration, so the JS overshoot fallback could still see only the first swipe's page and pull rapid swipes back. Browsers that natively support `CSS.supports("scroll-snap-stop", "always")` (iOS 15+, Chrome 75+, Firefox 103+) now rely solely on native `scroll-snap-stop: always`, keeping the JS fallback only for older browsers like iOS 12–14.
+- **iOS 15 Safari (`NSURLSession WebSocket`) stuck on `1006` when pairing with a Linux agent.** Unauthenticated `/ws` connections now send `{ type: "auth-error", code: 4401 }` and defer `ws.close(4401)` by 50 ms so Linux TCP does not coalesce `101 Switching Protocols` + Close + FIN into one packet (which iOS 15 reported as `1006` instead of `4401`, preventing the PIN screen from appearing).
+- **CLI `--help`**: listed `nookdeck pair` in usage output so headless server users can easily find how to print pairing URLs and the current PIN.
+
 ## Nookdeck 0.7.12
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
