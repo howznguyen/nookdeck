@@ -381,6 +381,16 @@ Nookdeck miễn phí và được làm trong thời gian rảnh. Nếu thấy h�
 - Component giao diện: [Knowns UI](https://ui.knowns.dev).
 - Dữ liệu thời tiết: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
+## Chính sách ký mã
+
+Chữ ký mã miễn phí do [SignPath.io](https://about.signpath.io/) cung cấp, chứng chỉ bởi [SignPath Foundation](https://signpath.org/).
+
+- **Trạng thái:** đang trong quá trình nộp đơn. Các bản phát hành Windows vẫn chưa được ký cho tới khi SignPath Foundation cấp chứng chỉ phát hành.
+- **Phạm vi ký:** các tệp nhị phân Windows (`nookdeck-windows-x64.exe`, `Nookdeck.exe` và `Nookdeck-Setup.exe`) được build bởi [.github/workflows/release.yml](.github/workflows/release.yml) trên runner của GitHub.
+- **Các nền tảng khác:** macOS (`Nookdeck.dmg` và CLI) và Android (`Nookdeck.apk`) dùng khóa ký riêng của dự án, độc lập với SignPath.
+- **Vai trò trong nhóm:** người commit, người duyệt mã và người phê duyệt ký: [howznguyen](https://github.com/howznguyen). Các pull request từ cộng tác viên bên ngoài đều được duyệt trước khi gộp.
+- **Quyền riêng tư và thông báo:** xem [PRIVACY.md](PRIVACY.md) về xử lý dữ liệu và kết nối mạng, [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) về thành phần bên thứ ba và [SECURITY.md](SECURITY.md) về nguồn tải chính thức và báo cáo lỗ hổng.
+
 ## Tác giả
 
 [howznguyen](https://github.com/howznguyen) | Người Việt Nam

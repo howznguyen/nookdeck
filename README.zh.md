@@ -365,6 +365,16 @@ Nookdeck 免费，并且是在业余时间开发的。如果它对你有用：
 - UI 组件：[Knowns UI](https://ui.knowns.dev)。
 - 天气数据：[Open-Meteo](https://open-meteo.com)（CC BY 4.0）。
 
+## 代码签名政策
+
+免费代码签名由 [SignPath.io](https://about.signpath.io/) 提供，证书由 [SignPath Foundation](https://signpath.org/) 颁发。
+
+- **当前状态：** 申请进行中。在 SignPath Foundation 签发正式证书之前，Windows 发布版仍保持未签名状态。
+- **签名范围：** 由 [.github/workflows/release.yml](.github/workflows/release.yml) 在 GitHub 托管的 runner 上构建的 Windows 二进制文件（`nookdeck-windows-x64.exe`、`Nookdeck.exe` 和 `Nookdeck-Setup.exe`）。
+- **其他平台：** macOS（`Nookdeck.dmg` 和 CLI）和 Android（`Nookdeck.apk`）使用项目自有签名密钥，与 SignPath 无关。
+- **团队角色：** 提交者、审核者和签名批准者：[howznguyen](https://github.com/howznguyen)。外部贡献者的 Pull Request 在合并前都会经过审核。
+- **隐私与声明：** 数据处理与网络连接见 [PRIVACY.md](PRIVACY.md)，第三方组件见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，官方下载渠道与漏洞报告见 [SECURITY.md](SECURITY.md)。
+
 ## 作者
 
 [howznguyen](https://github.com/howznguyen) | 越南

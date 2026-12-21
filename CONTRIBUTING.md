@@ -100,7 +100,7 @@ A plugin is a folder with a `nookdeck.json`. The full format is in [docs/plugins
 
 ## Security
 
-Do not report vulnerabilities in public issues. Use GitHub's private reporting: on the repo, open **Security**, then **Report a vulnerability** ([Security Advisories](https://github.com/howznguyen/nookdeck/security/advisories/new)).
+Do not report vulnerabilities in public issues. Use GitHub's private reporting: on the repo, open **Security**, then **Report a vulnerability** ([Security Advisories](https://github.com/howznguyen/nookdeck/security/advisories/new)). See [SECURITY.md](SECURITY.md) for official download sources, checksum verification, and our code signing policy.
 
 ## License and credit
 

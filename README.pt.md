@@ -382,6 +382,16 @@ O Nookdeck é gratuito e feito no meu tempo livre. Se ele for útil para você:
 - Componentes de interface: [Knowns UI](https://ui.knowns.dev).
 - Dados do clima: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
+## Política de assinatura de código
+
+Assinatura de código gratuita fornecida por [SignPath.io](https://about.signpath.io/), certificado por [SignPath Foundation](https://signpath.org/).
+
+- **Status:** solicitação em andamento. As versões para Windows continuam sem assinatura até que o certificado de lançamento da SignPath Foundation seja emitido.
+- **Escopo da assinatura:** binários do Windows (`nookdeck-windows-x64.exe`, `Nookdeck.exe` e `Nookdeck-Setup.exe`) compilados por [.github/workflows/release.yml](.github/workflows/release.yml) em runners hospedados pelo GitHub.
+- **Outras plataformas:** macOS (`Nookdeck.dmg` e CLI) e Android (`Nookdeck.apk`) usam as próprias chaves de assinatura do projeto, de forma independente do SignPath.
+- **Papéis da equipe:** committer, revisor e aprovador de assinatura: [howznguyen](https://github.com/howznguyen). Pull requests de colaboradores externos são revisados antes do merge.
+- **Privacidade e avisos:** veja [PRIVACY.md](PRIVACY.md) para tratamento de dados e conexões de rede, [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) para componentes de terceiros e [SECURITY.md](SECURITY.md) para downloads oficiais e relato de vulnerabilidades.
+
 ## Autor
 
 [howznguyen](https://github.com/howznguyen) | Vietnamita
