@@ -59,7 +59,7 @@ test("dotsVisible: always when not hidden; hidden dots only during the flash", (
 });
 
 describe("createSwipeSettle: rapid consecutive swipes vs single long fling (#30)", () => {
-  const harness = (pages = 7, start = 0) => {
+  const harness = (pages = 7, start = 0, nativeSnapStop = false) => {
     let now = 0;
     let nextId = 1;
     const timers = new Map<number, { at: number; fn: () => void }>();
@@ -72,6 +72,7 @@ describe("createSwipeSettle: rapid consecutive swipes vs single long fling (#30)
       readPage: () => ({ index: Math.round(scrollPage), ready: true }),
       pageCount: () => pages,
       clampTo: (to) => { clamped.push(to); scrollPage = to; },
+      nativeSnapStop,
     });
     const advance = (ms: number) => {
       const target = now + ms;
@@ -173,6 +174,32 @@ describe("createSwipeSettle: rapid consecutive swipes vs single long fling (#30)
     h.advance(SWIPE_SETTLE_MS + 50);
     expect(h.clamped).toEqual([]);
     expect(h.page()).toBe(4);
+  });
+
+  test("native scroll-snap-stop: always skips JS clamping even if WebKit suppresses touchstart during deceleration", () => {
+    // iOS 15+ Safari suppresses touchstart on the scroll container during deceleration:
+    // page 1 -> 6 (0 -> 5) and page 7 -> 2 (6 -> 1) must stay where native snap-stop landed them.
+    const fwd = harness(7, 0, true);
+    fwd.guard.touchStart(1);
+    expect(fwd.guard.isTouching()).toBe(true);
+    fwd.scrollTo(1);
+    fwd.guard.touchEnd(0);
+    expect(fwd.guard.isTouching()).toBe(false);
+    fwd.advance(40); fwd.scrollTo(3);
+    fwd.advance(40); fwd.scrollTo(5);
+    fwd.advance(SWIPE_SETTLE_MS + 50);
+    expect(fwd.clamped).toEqual([]);
+    expect(fwd.page()).toBe(5);
+    expect(fwd.pending()).toBe(0);
+
+    const back = harness(7, 6, true);
+    back.guard.touchStart(1);
+    back.scrollTo(5);
+    back.guard.touchEnd(0);
+    back.advance(40); back.scrollTo(1);
+    back.advance(SWIPE_SETTLE_MS + 50);
+    expect(back.clamped).toEqual([]);
+    expect(back.page()).toBe(1);
   });
 });
 

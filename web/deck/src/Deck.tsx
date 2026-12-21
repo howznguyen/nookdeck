@@ -16,7 +16,7 @@ import { ScreenLayer, ScreenSheet } from './screen'
 import { swapPreview } from './swap'
 import { LiveBadge, OnAirSign, OnAirTile } from './onair'
 import { liveView, signVisible, PEEK_MS, type LiveView } from './live-logic'
-import { DOTS_FLASH_MS, createSwipeSettle, dotsVisible, edgeWrap, swipeTarget, type SwipeSettle } from './page-logic'
+import { DOTS_FLASH_MS, createSwipeSettle, dotsVisible, edgeWrap, supportsNativeSnapStop, swipeTarget, type SwipeSettle } from './page-logic'
 import type { OnAirMsg } from '../../shared/onair'
 import { coreTileOf, previewSlot } from './plugin-logic'
 import { CameraView, setCameraBase } from './camera'
@@ -1120,6 +1120,7 @@ export function Deck(props: DeckProps) {
       },
       pageCount: () => pagesRef.current.length,
       clampTo: (to) => goToRef.current(to, true),
+      nativeSnapStop: supportsNativeSnapStop(),
     })
   }
   const swipeGuard = swipeGuardRef.current

@@ -37,6 +37,19 @@ export function dotsVisible(hide: boolean | undefined, flashUntil: number, now: 
 /** Delay (ms) after the last scroll event before checking whether a single swipe overshot by more than one page. */
 export const SWIPE_SETTLE_MS = 150
 
+/**
+ * True when the browser natively supports CSS `scroll-snap-stop: always` (Safari 15+, Chrome 75+, Firefox 103+).
+ * On iOS 15+ Safari, native UIScrollView enforces the one-page-per-swipe stop itself and suppresses JS `touchstart`
+ * during momentum deceleration, so the JS overshoot fallback must stay off there (only old browsers like iOS 12-14 need it).
+ */
+export function supportsNativeSnapStop(): boolean {
+  try {
+    return typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('scroll-snap-stop', 'always')
+  } catch (e) {
+    return false
+  }
+}
+
 export interface SwipeSettleEnv {
   setTimer: (fn: () => void, ms: number) => number
   clearTimer: (id: number) => void
@@ -44,6 +57,8 @@ export interface SwipeSettleEnv {
   readPage: () => { index: number; ready: boolean }
   pageCount: () => number
   clampTo: (index: number) => void
+  /** When true, native CSS `scroll-snap-stop: always` handles the one-page stop; only `isTouching()` is tracked. */
+  nativeSnapStop?: boolean
 }
 
 export interface SwipeSettle {
@@ -55,10 +70,10 @@ export interface SwipeSettle {
 }
 
 /**
- * One-page-per-swipe guard for the native horizontal strip (browsers without CSS scroll-snap-stop: always).
- * Each new touch from rest cancels any pending settle check from the previous swipe and captures a fresh starting page
- * from the strip's live scroll position, so rapid consecutive swipes advance one page per swipe while a single long fling
- * still clamps to start +/- 1.
+ * One-page-per-swipe guard for the native horizontal strip (fallback for browsers without CSS scroll-snap-stop: always).
+ * When `nativeSnapStop` is false, each new touch from rest cancels any pending settle check from the previous swipe and
+ * captures a fresh starting page from the strip's live scroll position, so rapid consecutive swipes advance one page per
+ * swipe while a single long fling still clamps to start +/- 1.
  */
 export function createSwipeSettle(env: SwipeSettleEnv): SwipeSettle {
   let touching = false
@@ -74,7 +89,7 @@ export function createSwipeSettle(env: SwipeSettleEnv): SwipeSettle {
 
   const settle = () => {
     timer = 0
-    if (touching) return
+    if (touching || env.nativeSnapStop) return
     const cur = env.readPage()
     if (!cur.ready) return
     const st = startIdx
@@ -90,13 +105,13 @@ export function createSwipeSettle(env: SwipeSettleEnv): SwipeSettle {
 
   const schedule = () => {
     cancel()
-    if (startIdx >= 0) timer = env.setTimer(settle, SWIPE_SETTLE_MS)
+    if (!env.nativeSnapStop && startIdx >= 0) timer = env.setTimer(settle, SWIPE_SETTLE_MS)
   }
 
   return {
     touchStart: (touchCount) => {
       cancel()
-      if (!touching) {
+      if (!env.nativeSnapStop && !touching) {
         startIdx = env.readPage().index
       }
       if (touchCount === undefined || touchCount > 0) touching = true
@@ -105,10 +120,10 @@ export function createSwipeSettle(env: SwipeSettleEnv): SwipeSettle {
       const rem = remainingTouches === undefined ? 0 : remainingTouches
       if (rem > 0) return
       touching = false
-      if (startIdx >= 0 && !timer) schedule()
+      if (!env.nativeSnapStop && startIdx >= 0 && !timer) schedule()
     },
     scroll: () => {
-      if (startIdx >= 0) schedule()
+      if (!env.nativeSnapStop && startIdx >= 0) schedule()
     },
     reset: () => {
       cancel()
