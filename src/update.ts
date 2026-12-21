@@ -86,8 +86,11 @@ export function sumFor(sums: string, name: string): string | null {
 }
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
+/** Abort a release download if no response headers or body chunk arrive within this window. */
+export const DOWNLOAD_STALL_MS = 30_000;
+
 /** Reads a release file: an http(s) URL (GitHub) or a folder (tests). Retries 3 times, 2 s apart. */
-async function readRelease(base: string, name: string, o: { fetch?: typeof fetch; progress?: (done: number, total: number) => void; sleep?: (ms: number) => Promise<void> }): Promise<Uint8Array> {
+export async function readRelease(base: string, name: string, o: { fetch?: typeof fetch; progress?: (done: number, total: number) => void; sleep?: (ms: number) => Promise<void>; stallMs?: number } = {}): Promise<Uint8Array> {
   if (!/^https?:\/\//.test(base)) {
     const b = await readFile(join(base, name)).catch(() => null);
     if (!b) throw new Error(`not found: ${join(base, name)}`);
@@ -95,21 +98,55 @@ async function readRelease(base: string, name: string, o: { fetch?: typeof fetch
     return b;
   }
   const f = o.fetch ?? fetch;
+  const stallMs = o.stallMs ?? DOWNLOAD_STALL_MS;
   let last = "";
   for (let i = 1; i <= 3; i++) {
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    let rejectStall: ((err: Error) => void) | undefined;
+    const stallErr = () => new Error(`download stalled after ${Math.round(stallMs / 1000) || 1} s`);
+    const arm = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const err = stallErr();
+        ctl.abort(err);
+        rejectStall?.(err);
+      }, stallMs);
+    };
+    const nextChunk = (r: ReadableStreamDefaultReader<Uint8Array>) =>
+      new Promise<Awaited<ReturnType<typeof r.read>>>((resolve, reject) => {
+        rejectStall = reject;
+        arm();
+        r.read().then(resolve, reject);
+      });
     try {
-      const r = await f(`${base}/${name}`, { headers: { "user-agent": "nookdeck-update" }, redirect: "follow" });
+      const r = await new Promise<Response>((resolve, reject) => {
+        rejectStall = reject;
+        arm();
+        f(`${base}/${name}`, { headers: { "user-agent": "nookdeck-update" }, redirect: "follow", signal: ctl.signal }).then(resolve, reject);
+      });
       if (r.status === 404) throw new Error(`not found: ${base}/${name}`);
       if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
       const total = Number(r.headers.get("content-length")) || 0;
       const chunks: Uint8Array[] = []; let done = 0;
-      const reader = r.body.getReader();
-      for (;;) { const { value, done: end } = await reader.read(); if (end) break; chunks.push(value); done += value.length; o.progress?.(done, total); }
+      reader = r.body.getReader();
+      for (;;) {
+        const { value, done: end } = await nextChunk(reader);
+        if (end) break;
+        chunks.push(value);
+        done += value.length;
+        o.progress?.(done, total);
+      }
       return Buffer.concat(chunks);
     } catch (e: any) {
+      await reader?.cancel().catch(() => {});
       last = String(e?.message ?? e);
       if (/not found/.test(last) || i === 3) break;
       await (o.sleep ?? sleep)(2000);
+    } finally {
+      if (timer) clearTimeout(timer);
+      rejectStall = undefined;
     }
   }
   throw new Error(`could not download ${name} (${last})`);
@@ -142,6 +179,8 @@ export interface UpdateOptions extends LookupOptions {
   /** The version the agent on the port reports (null: not answering). */
   agentVersion?: (port: number) => Promise<string | null>;
   verifyMs?: number;
+  /** Abort a release download if no data arrives for this long (default DOWNLOAD_STALL_MS). */
+  stallMs?: number;
   /** Runs codesign (tests pass a fake). */
   codesign?: (argv: string[]) => Promise<{ code: number; out: string }>;
 }

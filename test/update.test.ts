@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assetName, bare, cmpVersions, hasStableSignature, latestTag, runUpdate, UpdateChecker } from "../src/update";
+import { assetName, bare, cmpVersions, hasStableSignature, latestTag, readRelease, runUpdate, UpdateChecker } from "../src/update";
 import { explainBusyPort } from "../src/busy";
 import { defaultLayout } from "../src/config";
 
@@ -282,5 +282,38 @@ describe("signature: a certificate signature is never replaced by an ad-hoc one"
     const b = fake(1, "");
     await withBase(rel(), () => runUpdate({ version: "9.9.9", current: "0.1.1", target: target(), out: () => {}, codesign: b.run }));
     expect(b.calls.some((c) => c.includes("--force") && c.includes("-s") && c.includes("-"))).toBe(true);
+  });
+});
+
+describe("readRelease stall timeout", () => {
+  const nosleep = async () => {};
+
+  test("aborts a stalled body stream and retries until a healthy response succeeds", async () => {
+    let attempts = 0;
+    const f = (async () => {
+      attempts++;
+      if (attempts === 1) {
+        const body = new ReadableStream<Uint8Array>({
+          start(ctl) { ctl.enqueue(new Uint8Array([1, 2, 3])); }, // stalls forever after first chunk
+        });
+        return new Response(body, { status: 200 });
+      }
+      return new Response(new Uint8Array([9, 8, 7]), { status: 200 });
+    }) as any;
+    const out = await readRelease("https://example.test/rel", "bin", { fetch: f, sleep: nosleep, stallMs: 40 });
+    expect(attempts).toBe(2);
+    expect([...out]).toEqual([9, 8, 7]);
+  });
+
+  test("fails cleanly with a stall error when every attempt hangs before headers", async () => {
+    let attempts = 0;
+    const f = ((_u: unknown, init?: RequestInit) => {
+      attempts++;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new Error("aborted")));
+      });
+    }) as any;
+    await expect(readRelease("https://example.test/rel", "bin", { fetch: f, sleep: nosleep, stallMs: 30 })).rejects.toThrow("download stalled");
+    expect(attempts).toBe(3);
   });
 });
