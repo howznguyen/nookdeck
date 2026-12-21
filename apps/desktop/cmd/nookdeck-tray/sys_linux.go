@@ -254,7 +254,10 @@ func openFolder(dir string) {
 }
 
 // openAppWindow shows a page in its own small window (a Chromium-family browser in app mode); the default browser otherwise.
-func openAppWindow(u string, w, h int) {
+func openAppWindow(u string, w, h int) { openAppWindowProfile(u, w, h, "pair") }
+
+// openAppWindowProfile shows a page in its own app window with a persistent profile directory; the default browser otherwise.
+func openAppWindowProfile(u string, w, h int, profile string) {
 	home, _ := os.UserHomeDir()
 	cache := os.Getenv("XDG_CACHE_HOME")
 	if cache == "" {
@@ -265,8 +268,8 @@ func openAppWindow(u string, w, h int) {
 		if err != nil {
 			continue
 		}
-		if detach(p, core.AppWindowArgs(p, u, w, h, home, cache)...) == nil {
-			logf("app window: %s", p)
+		if detach(p, core.AppWindowArgsForProfile(p, u, w, h, home, cache, profile)...) == nil {
+			logf("app window (%s): %s", profile, p)
 			return
 		}
 	}

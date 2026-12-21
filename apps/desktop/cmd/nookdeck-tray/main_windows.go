@@ -35,8 +35,8 @@ func main() {
 	if !singleInstance() {
 		// opening Nookdeck again (Start menu, desktop shortcut) while the tray runs: the tray has no window, so show the
 		// manage page instead of doing nothing (Linux does the same through D-Bus)
-		logf("already running: opening the manage page")
-		openURL(manageURL())
+		logf("already running: opening the manage app window")
+		openAppWindowProfile(manageURL(), 1240, 820, "manage")
 		return
 	}
 	logf("Nookdeck tray %s starting", version)

@@ -113,10 +113,10 @@ func manageURL() string { return client().ManageURL() }
 // ---------- the menu (A6) ----------
 
 var (
-	mStatus, mPhones, mPair, mManage, mFirewall, mAndroid, mToggle, mRestart, mUpdate, mUpdateNow, mLogin *systray.MenuItem
-	mHelp, mDoctor, mLogs, mDocs, mSite, mVersion, mQuit                                        *systray.MenuItem
-	mStar, mKofi                                                                                *systray.MenuItem
-	pair                                                                                        *core.PairServer
+	mStatus, mPhones, mPair, mManage, mDeck, mFirewall, mAndroid, mToggle, mRestart, mUpdate, mUpdateNow, mLogin *systray.MenuItem
+	mHelp, mOpenBrowser, mDoctor, mLogs, mDocs, mSite, mVersion, mQuit                                           *systray.MenuItem
+	mStar, mKofi                                                                                                 *systray.MenuItem
+	pair                                                                                                         *core.PairServer
 )
 
 func t(key string, vars ...string) string { return core.T(lang, key, vars...) }
@@ -131,7 +131,9 @@ func onReady() {
 	mPhones.Disable()
 	systray.AddSeparator()
 	mPair = systray.AddMenuItem(t("menu.pair"), "")
-	mManage = systray.AddMenuItem(t("menu.openManage"), "")
+	mManage = systray.AddMenuItem(t("menu.openApp"), "")
+	mDeck = systray.AddMenuItem(t("menu.desktopDeck"), "")
+	mDeck.Disable()
 	mFirewall = systray.AddMenuItem(t("menu.allowPhones"), "") // Windows: shown while the firewall keeps phones out
 	mFirewall.Hide()
 	mAndroid = systray.AddMenuItem(t("menu.androidSetup", "model", ""), "") // shown while an Android phone on the cable waits for setup
@@ -145,6 +147,7 @@ func onReady() {
 	mUpdateNow.Hide()
 	mLogin = systray.AddMenuItemCheckbox(t("menu.openAtLogin"), "", loginItemEnabled())
 	mHelp = systray.AddMenuItem(t("menu.help"), "")
+	mOpenBrowser = mHelp.AddSubMenuItem(t("menu.openBrowser"), "")
 	mDoctor = mHelp.AddSubMenuItem(t("menu.help.permissions"), "")
 	mLogs = mHelp.AddSubMenuItem(t("menu.help.logs"), "")
 	mDocs = mHelp.AddSubMenuItem(t("menu.help.docs"), "")
@@ -176,7 +179,9 @@ func onReady() {
 			case <-mPair.ClickedCh:
 				go openPair()
 			case <-mManage.ClickedCh:
-				openURL(manageURL())
+				go openAppWindowProfile(manageURL(), 1240, 820, "manage")
+			case <-mDeck.ClickedCh:
+				go openDesktopDeck()
 			case <-mFirewall.ClickedCh:
 				go fixFirewall()
 			case <-mAndroid.ClickedCh:
@@ -198,6 +203,8 @@ func onReady() {
 				} else {
 					mLogin.Uncheck()
 				}
+			case <-mOpenBrowser.ClickedCh:
+				openURL(manageURL())
 			case <-mDoctor.ClickedCh:
 				openDoctor()
 			case <-mLogs.ClickedCh:
@@ -384,9 +391,15 @@ func render() {
 	if st == core.StateStopped {
 		mToggle.SetTitle(t("menu.start"))
 		mRestart.Disable()
+		mDeck.Disable()
 	} else {
 		mToggle.SetTitle(t("menu.stop"))
 		mRestart.Enable()
+		if unreach {
+			mDeck.Disable()
+		} else {
+			mDeck.Enable()
+		}
 	}
 	if busy != "" {
 		mToggle.Disable()
@@ -471,6 +484,24 @@ func openPair() {
 	}
 	go beforePair(ctx)
 	openAppWindow(pair.URL(), 460, 760)
+}
+
+func openDesktopDeck() {
+	state.mu.Lock()
+	stopped := state.st == core.StateStopped
+	state.mu.Unlock()
+	if stopped {
+		notice(t("deck.notRunning"))
+		return
+	}
+	c := client()
+	pin := ""
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	if pr, err := c.Pairing(ctx); err == nil {
+		pin = pr.PIN
+	}
+	cancel()
+	openAppWindowProfile(c.DeckURL(pin), 680, 420, "deck")
 }
 
 func checkUpdate(user bool) {

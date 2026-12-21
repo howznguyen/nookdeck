@@ -53,6 +53,34 @@ func TestLanguagesAreComplete(t *testing.T) {
 	if Phones("en", 0) != "No phones connected" || Phones("en", 1) != "1 phone connected" || Phones("en", 3) != "3 phones connected" {
 		t.Error("plural")
 	}
+	newKeys := []string{
+		"menu.openApp",
+		"menu.openBrowser",
+		"menu.desktopDeck",
+		"menu.hideDesktopDeck",
+		"manage.title",
+		"manage.back",
+		"manage.forward",
+		"manage.reload",
+		"manage.openBrowser",
+		"deck.title",
+		"deck.pinOnTop",
+		"deck.notRunning",
+	}
+	for _, l := range []string{"en", "vi", "zh", "fr", "pt"} {
+		have := map[string]bool{}
+		for _, k := range Keys(l) {
+			have[k] = true
+		}
+		for _, k := range newKeys {
+			if !have[k] {
+				t.Errorf("%s misses %s", l, k)
+			}
+			if got := strings.TrimSpace(T(l, k)); got == "" || got == k {
+				t.Errorf("%s has empty or untranslated value for %s: %q", l, k, got)
+			}
+		}
+	}
 }
 
 func TestVersionsAndLauncher(t *testing.T) {
@@ -294,6 +322,22 @@ func TestClientAndState(t *testing.T) {
 	}
 	if _, err := (&Client{Port: 1, HTTP: &http.Client{}}).Devices(ctx); err == nil {
 		t.Error("unreachable agent must be an error")
+	}
+}
+
+func TestClientDeckURL(t *testing.T) {
+	c := NewClient(7420)
+	if got := c.DeckURL(""); got != "http://127.0.0.1:7420/?desktop=1" {
+		t.Errorf("DeckURL empty = %q", got)
+	}
+	if got := c.DeckURL("   "); got != "http://127.0.0.1:7420/?desktop=1" {
+		t.Errorf("DeckURL spaces = %q", got)
+	}
+	if got := c.DeckURL("123456"); got != "http://127.0.0.1:7420/?pin=123456&desktop=1" {
+		t.Errorf("DeckURL pin = %q", got)
+	}
+	if got := c.DeckURL("12+34&x=1"); got != "http://127.0.0.1:7420/?pin=12%2B34%26x%3D1&desktop=1" {
+		t.Errorf("DeckURL escaped = %q", got)
 	}
 }
 
