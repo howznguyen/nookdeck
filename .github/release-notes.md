@@ -1,3 +1,16 @@
+## Nookdeck 0.7.11
+
+Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
+
+### New
+
+- **Now Playing album art styles** (thanks to @chanmuzi, #27). Each Now Playing tile can now pick how album art is drawn: **Spinning record** (default), **Still record** (round without spinning), or **Square cover** (full uncropped artwork with rounded corners). Non-spinning styles hand the live playing indicator over to the level bars.
+
+### Fixed
+
+- **Quota cards: prevent extras line from overlapping meter status on short cards** (thanks to @chanmuzi, #29). On short 2x1 cards (such as an iPad landscape 8x3 grid), the extras line (e.g. Claude extra usage credits or Grok prepaid balance) is hidden when there is not enough room above it for the meter, including when an error row is shown.
+- **Custom SVG icon packs: safer `<style>` ID rewriting** (thanks to @chanmuzi, #26). Leaves CSS at-rule conditions (`@supports`, `@media`), comments, and non-`href` attribute selector values (such as `[fill="#fff"]`) untouched when making inline SVG IDs unique.
+
 ## Nookdeck 0.7.10
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
