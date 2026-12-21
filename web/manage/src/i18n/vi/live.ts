@@ -93,4 +93,8 @@ export const VI_LIVE: Record<string, string> = {
   "Presses Greenshot's default keys: Print Screen for a region, Alt+Print Screen for a window, Ctrl+Print Screen for the whole screen.": "Nhấn các phím mặc định của Greenshot: Print Screen để chụp một vùng, Alt+Print Screen để chụp cửa sổ, Ctrl+Print Screen để chụp toàn màn hình.",
   "Presses the shortcut of your screenshot app.": "Nhấn phím tắt của ứng dụng chụp màn hình bạn dùng.",
   "Runs this command on the computer, like the Command action.": "Chạy lệnh này trên máy tính, giống thao tác Lệnh.",
+  "Navigation rail": "Thanh chuyển trang",
+  "Shows a compact one-tap list of visible pages so you can jump straight to any page without swiping.": "Hiện thanh gọn liệt kê các trang hiển thị để chạm chuyển thẳng mà không cần vuốt.",
+  "Left": "Trái",
+  "Right": "Phải",
 };

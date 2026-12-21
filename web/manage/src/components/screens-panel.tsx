@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconPointer as Cursor, IconMinus as Minus, IconPlus as Plus, IconTrash as Trash } from "@tabler/icons-react";
+import { IconArrowDown as ArrowDown, IconArrowUp as ArrowUp, IconChevronDown as ChevronDown, IconChevronRight as ChevronRight, IconCornerDownRight as CornerDownRight, IconPointer as Cursor, IconMinus as Minus, IconPlus as Plus, IconTrash as Trash } from "@tabler/icons-react";
 import { Alert } from "@/components/ui/knowns/alert";
+import { Badge } from "@/components/ui/knowns/badge";
 import { Button } from "@/components/ui/knowns/button";
 import { Card } from "@/components/ui/knowns/card";
 import { Field, Input } from "@/components/ui/knowns/input";
+import { Select } from "@/components/ui/knowns/select";
+import { Switch } from "@/components/ui/knowns/switch";
 import { ItemForm } from "@/components/item-form";
 import { ItemIcon } from "@/components/icon";
 import { WidgetMenu } from "@/components/widget-menu";
@@ -290,7 +293,7 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
         ) : cell ? (
           <EmptyCell cell={cell} onAdd={(kind, w) => add(kind, cell, w)} />
         ) : (
-          <PageSettings page={page} patchPage={patchPage} />
+          <PageSettings page={page} pages={layout.pages} patchPage={patchPage} />
         )}
       </Card>
     </div>
@@ -326,6 +329,7 @@ function PagesList({ layout, pageIdx, setPageIdx, update, onAdd }: {
 }) {
   useLanguage();
   const [armed, setArmed] = useState(false);
+  const [folded, setFolded] = useState<Record<string, boolean>>({});
   useEffect(() => {
     setArmed(false);
   }, [pageIdx]);
@@ -335,21 +339,126 @@ function PagesList({ layout, pageIdx, setPageIdx, update, onAdd }: {
     return () => clearTimeout(timer);
   }, [armed]);
 
-  const move = (d: number) => {
-    const j = pageIdx + d;
-    if (j < 0 || j >= layout.pages.length) return;
+  type Entry = { page: Page; index: number };
+  const visibleEntries: Entry[] = [];
+  const visibleIds = new Set<string>();
+  layout.pages.forEach((p, index) => {
+    if (!p.hidden) {
+      visibleEntries.push({ page: p, index });
+      visibleIds.add(p.id);
+    }
+  });
+  const childrenByParent = new Map<string, Entry[]>();
+  const orphanSubPages: Entry[] = [];
+  layout.pages.forEach((p, index) => {
+    if (!p.hidden) return;
+    if (p.parent && visibleIds.has(p.parent)) {
+      const list = childrenByParent.get(p.parent) ?? [];
+      list.push({ page: p, index });
+      childrenByParent.set(p.parent, list);
+    } else {
+      orphanSubPages.push({ page: p, index });
+    }
+  });
+
+  // Auto-expand the group containing the currently selected sub-page.
+  const activePage = layout.pages[pageIdx];
+  useEffect(() => {
+    if (!activePage?.hidden) return;
+    const key = activePage.parent && visibleIds.has(activePage.parent) ? activePage.parent : "__subpages__";
+    setFolded((prev) => (prev[key] ? { ...prev, [key]: false } : prev));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageIdx, activePage?.id, activePage?.hidden, activePage?.parent]);
+
+  const toggleFold = (key: string) => setFolded((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const swapPages = (a: number, b: number) => {
+    if (a < 0 || b < 0 || a >= layout.pages.length || b >= layout.pages.length || a === b) return;
     update((l) => {
       const pages = l.pages.slice();
-      [pages[pageIdx], pages[j]] = [pages[j]!, pages[pageIdx]!];
+      [pages[a], pages[b]] = [pages[b]!, pages[a]!];
       return { ...l, pages };
     });
-    setPageIdx(j);
+    setPageIdx(b);
   };
+
   const del = () => {
     if (!armed) return setArmed(true);
     setArmed(false);
-    update((l) => ({ ...l, pages: l.pages.filter((_, i) => i !== pageIdx) }));
+    const removedId = layout.pages[pageIdx]?.id;
+    update((l) => {
+      const remaining = l.pages
+        .filter((_, i) => i !== pageIdx)
+        .map((p) => {
+          if (p.parent !== removedId) return p;
+          const { parent: _drop, ...rest } = p;
+          return rest;
+        });
+      if (remaining.length > 0 && remaining.every((p) => p.hidden)) {
+        const { hidden: _h, parent: _pr, ...first } = remaining[0]!;
+        remaining[0] = first;
+      }
+      return { ...l, pages: remaining };
+    });
     setPageIdx(Math.max(0, pageIdx - 1));
+  };
+
+  const renderRow = (entry: Entry, siblings: Entry[], pos: number, opts?: { indented?: boolean; childCount?: number; isFolded?: boolean; onToggleFold?: () => void }) => {
+    const p = entry.page;
+    const i = entry.index;
+    const sel = i === pageIdx;
+    const canUp = pos > 0;
+    const canDown = pos < siblings.length - 1;
+    const hasKids = (opts?.childCount ?? 0) > 0;
+    return (
+      <div
+        key={p.id}
+        className={cn(
+          "group flex items-center gap-1 rounded-lg pr-1 transition-colors",
+          opts?.indented && "pl-3.5",
+          sel ? "bg-muted" : "hover:bg-muted/60",
+        )}
+      >
+        {opts?.indented ? (
+          <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden />
+        ) : hasKids ? (
+          <button
+            type="button"
+            onClick={opts?.onToggleFold}
+            aria-label={opts?.isFolded ? t("Expand sub-pages") : t("Collapse sub-pages")}
+            className="ml-1 grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-background hover:text-foreground"
+          >
+            {opts?.isFolded ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+          </button>
+        ) : null}
+        {sel ? (
+          <input
+            aria-label={t("Screen name")}
+            value={p.name}
+            placeholder={p.id}
+            onChange={(e) => update((l) => ({ ...l, pages: l.pages.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) }))}
+            className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-2 text-sm font-medium outline-none focus-visible:bg-background/60 focus-visible:ring-1 focus-visible:ring-ring"
+          />
+        ) : (
+          <button type="button" onClick={() => setPageIdx(i)} className={cn("flex min-w-0 flex-1 items-center justify-between gap-2 py-2 text-left text-sm", opts?.indented || hasKids ? "px-1.5" : "px-2.5")}>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate">{p.name || p.id}</span>
+              {p.hidden && <Badge size="sm" tone="neutral">{t("Sub")}</Badge>}
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">{p.items.length}</span>
+          </button>
+        )}
+        {sel && (
+          <>
+            <IconBtn label={t("Move up")} disabled={!canUp} onClick={() => canUp && swapPages(i, siblings[pos - 1]!.index)}><ArrowUp className="size-3.5" /></IconBtn>
+            <IconBtn label={t("Move down")} disabled={!canDown} onClick={() => canDown && swapPages(i, siblings[pos + 1]!.index)}><ArrowDown className="size-3.5" /></IconBtn>
+            <IconBtn label={armed ? t("Click again to delete") : t("Delete screen")} disabled={layout.pages.length <= 1} danger={armed} onClick={del}>
+              <Trash className="size-3.5" />
+            </IconBtn>
+          </>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -358,39 +467,33 @@ function PagesList({ layout, pageIdx, setPageIdx, update, onAdd }: {
         <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("Screens · {n}", { n: layout.pages.length })}</h2>
         <Button size="xs" variant="secondary" icon={<Plus />} onClick={onAdd}>{t("Add")}</Button>
       </div>
-      {layout.pages.map((p, i) => {
-        const sel = i === pageIdx;
+      {visibleEntries.map((entry, pos) => {
+        const kids = childrenByParent.get(entry.page.id) ?? [];
+        const isFolded = !!folded[entry.page.id];
         return (
-          <div
-            key={p.id}
-            className={cn("group flex items-center gap-1 rounded-lg pr-1 transition-colors", sel ? "bg-muted" : "hover:bg-muted/60")}
-          >
-            {sel ? (
-              <input
-                aria-label={t("Screen name")}
-                value={p.name}
-                placeholder={p.id}
-                onChange={(e) => update((l) => ({ ...l, pages: l.pages.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) }))}
-                className="min-w-0 flex-1 rounded-md bg-transparent px-2.5 py-2 text-sm font-medium outline-none focus-visible:bg-background/60 focus-visible:ring-1 focus-visible:ring-ring"
-              />
-            ) : (
-              <button type="button" onClick={() => setPageIdx(i)} className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2.5 py-2 text-left text-sm">
-                <span className="truncate">{p.name || p.id}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{p.items.length}</span>
-              </button>
-            )}
-            {sel && (
-              <>
-                <IconBtn label={t("Move up")} disabled={i === 0} onClick={() => move(-1)}><ArrowUp className="size-3.5" /></IconBtn>
-                <IconBtn label={t("Move down")} disabled={i === layout.pages.length - 1} onClick={() => move(1)}><ArrowDown className="size-3.5" /></IconBtn>
-                <IconBtn label={armed ? t("Click again to delete") : t("Delete screen")} disabled={layout.pages.length <= 1} danger={armed} onClick={del}>
-                  <Trash className="size-3.5" />
-                </IconBtn>
-              </>
-            )}
+          <div key={entry.page.id} className="flex flex-col gap-0.5">
+            {renderRow(entry, visibleEntries, pos, {
+              childCount: kids.length,
+              isFolded,
+              onToggleFold: () => toggleFold(entry.page.id),
+            })}
+            {kids.length > 0 && !isFolded && kids.map((kid, kpos) => renderRow(kid, kids, kpos, { indented: true }))}
           </div>
         );
       })}
+      {orphanSubPages.length > 0 && (
+        <div className="mt-1.5 flex flex-col gap-0.5 border-t pt-1.5">
+          <button
+            type="button"
+            onClick={() => toggleFold("__subpages__")}
+            className="flex items-center gap-1 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+          >
+            {folded.__subpages__ ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+            <span>{t("Sub-pages · {n}", { n: orphanSubPages.length })}</span>
+          </button>
+          {!folded.__subpages__ && orphanSubPages.map((entry, pos) => renderRow(entry, orphanSubPages, pos, { indented: true }))}
+        </div>
+      )}
     </div>
   );
 }
@@ -484,10 +587,19 @@ function GridStepper({ id, label, value, min, max, onChange }: { id: string; lab
   );
 }
 
-function PageSettings({ page, patchPage }: { page: Page; patchPage: (fn: (p: Page) => Page) => void }) {
+function PageSettings({ page, pages, patchPage }: { page: Page; pages: Page[]; patchPage: (fn: (p: Page) => Page) => void }) {
   useLanguage();
   const [error, setError] = useState<{ message: string; columns: number; rows: number } | null>(null);
   useEffect(() => setError(null), [page.id]);
+
+  const visibleCount = pages.filter((p) => !p.hidden).length;
+  const canHide = !!page.hidden || visibleCount > 1;
+  const parentOptions = [
+    { value: "", label: t("None") },
+    ...pages
+      .filter((p) => p.id !== page.id && (!p.hidden || p.id === page.parent))
+      .map((p) => ({ value: p.id, label: p.name || p.id })),
+  ];
 
   const setGrid = (columns: number, rows: number) => {
     const res = resizeGrid(page, columns, rows);
@@ -543,6 +655,45 @@ function PageSettings({ page, patchPage }: { page: Page; patchPage: (fn: (p: Pag
       {error && (
         <Alert tone="warning" action={{ label: t("Auto arrange"), onClick: autoPack }} onDismiss={() => setError(null)}>{error.message}</Alert>
       )}
+      <div className="flex flex-col gap-3 rounded-xl border p-3">
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="p-hidden" className="text-[13px] font-medium">{t("Sub-page (hidden from swipe)")}</label>
+          <Switch
+            id="p-hidden"
+            checked={page.hidden === true}
+            disabled={!canHide}
+            aria-label={t("Sub-page (hidden from swipe)")}
+            onCheckedChange={(v) =>
+              patchPage((p) => {
+                if (v) return { ...p, hidden: true };
+                const { hidden: _h, parent: _pr, ...rest } = p;
+                return rest;
+              })
+            }
+          />
+        </div>
+        <p className="-mt-1.5 text-xs text-muted-foreground">
+          {canHide
+            ? t("Hidden from horizontal swiping and page dots. Open it from a Switch screen button.")
+            : t("Keep at least one visible screen so the deck is never empty.")}
+        </p>
+        {page.hidden && (
+          <Field label={t("Parent screen")} id="p-parent" hint={t("Optional. Groups this sub-page under a screen and sets its default Back destination.")}>
+            <Select
+              id="p-parent"
+              value={page.parent ?? ""}
+              onChange={(e) => {
+                const v = e.target.value;
+                patchPage((p) => {
+                  const { parent: _pr, ...rest } = p;
+                  return v ? { ...rest, parent: v } : rest;
+                });
+              }}
+              options={parentOptions}
+            />
+          </Field>
+        )}
+      </div>
       <Field label={t("Screen ID")} id="p-id" hint={t("Used by the \"Switch screen\" action. Cannot be changed.")}>
         <Input id="p-id" value={page.id} readOnly className="font-mono" />
       </Field>

@@ -93,4 +93,8 @@ export const FR_LIVE: Record<string, string> = {
   "Presses Greenshot's default keys: Print Screen for a region, Alt+Print Screen for a window, Ctrl+Print Screen for the whole screen.": "Appuie sur les touches par défaut de Greenshot : Impr. écran pour une zone, Alt+Impr. écran pour une fenêtre, Ctrl+Impr. écran pour tout l'écran.",
   "Presses the shortcut of your screenshot app.": "Appuie sur le raccourci de votre app de capture.",
   "Runs this command on the computer, like the Command action.": "Lance cette commande sur l'ordinateur, comme l'action Commande.",
+  "Navigation rail": "Barre de navigation",
+  "Shows a compact one-tap list of visible pages so you can jump straight to any page without swiping.": "Affiche une barre compacte des pages visibles pour accéder directement à une page sans glisser.",
+  "Left": "Gauche",
+  "Right": "Droite",
 };

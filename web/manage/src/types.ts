@@ -292,6 +292,8 @@ export interface ScreenSettings {
   hideDots?: boolean;
   /** Horizontal swipe sensitivity for page turns: normal (default, omitted) or firm. */
   swipeThreshold?: "normal" | "firm";
+  /** Optional one-tap page navigation rail: off (default, omitted), left, right, or bottom. */
+  navRail?: "off" | "left" | "right" | "bottom";
   /** After a button that locks the computer: the phone that pressed it goes black (default), every phone, or none. */
   lockSleep?: "phone" | "all" | "off";
   /** the screenshot tool of buttons that do not pick their own; missing = the first installed known app, else the system tool */
@@ -378,6 +380,10 @@ export type ThemeLook = Pick<Theme, "mode" | "accent" | "background" | "tile" | 
 export interface Page {
   id: string;
   name: string;
+  /** When true, hidden from horizontal swiping and page dots (opened via a page action or rule). */
+  hidden?: boolean;
+  /** Optional parent page id for grouping sub-pages and default Back destination. */
+  parent?: string;
   columns: number;
   rows: number;
   items: Item[];

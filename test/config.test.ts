@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { HEADER_MODES, defaultLayout, validateLayout } from "../src/config";
+import { HEADER_MODES, NAV_RAIL_POSITIONS, defaultLayout, validateLayout } from "../src/config";
 import { isIconName } from "../web/shared/icons";
 
 const withItem = (extra: Record<string, unknown>) => {
@@ -306,5 +306,62 @@ describe("gpu widget", () => {
     expect(validateLayout(page({ chart: "gauge", window: 300 })).pages[0]!.items[0]).toMatchObject({ widget: "gpu", metric: { chart: "gauge", window: 300 } });
     expect(() => validateLayout(page({ chart: "donut" }))).toThrow("chart for gpu");
     expect(validateLayout(page()).pages[0]!.items[0]!.widget).toBe("gpu");
+  });
+});
+
+describe("sub-pages and theme.screen.navRail", () => {
+  const makeLayout = (pages: any[], screen?: unknown) => ({
+    version: 1,
+    ...(screen !== undefined ? { theme: { screen } } : {}),
+    pages,
+  });
+
+  test("Page.hidden keeps only boolean true and drops false or non-boolean values", () => {
+    const l = validateLayout(makeLayout([
+      { id: "main", name: "Main", columns: 4, rows: 2, hidden: false, items: [] },
+      { id: "sub", name: "Sub", columns: 4, rows: 2, hidden: true, items: [] },
+      { id: "bad", name: "Bad", columns: 4, rows: 2, hidden: "yes", items: [] },
+    ]));
+    expect(l.pages[0]!.hidden).toBeUndefined();
+    expect(l.pages[1]!.hidden).toBe(true);
+    expect(l.pages[2]!.hidden).toBeUndefined();
+  });
+
+  test("Page.parent keeps valid references to other pages and drops self, empty, or dangling refs", () => {
+    const l = validateLayout(makeLayout([
+      { id: "home", name: "Home", columns: 4, rows: 2, parent: "home", items: [] },
+      { id: "sub1", name: "Sub 1", columns: 4, rows: 2, hidden: true, parent: "home", items: [] },
+      { id: "sub2", name: "Sub 2", columns: 4, rows: 2, hidden: true, parent: "missing", items: [] },
+      { id: "sub3", name: "Sub 3", columns: 4, rows: 2, hidden: true, parent: "", items: [] },
+      { id: "sub4", name: "Sub 4", columns: 4, rows: 2, hidden: true, parent: 123, items: [] },
+    ]));
+    expect(l.pages[0]!.parent).toBeUndefined();
+    expect(l.pages[1]!.parent).toBe("home");
+    expect(l.pages[2]!.parent).toBeUndefined();
+    expect(l.pages[3]!.parent).toBeUndefined();
+    expect(l.pages[4]!.parent).toBeUndefined();
+  });
+
+  test("guarantees at least one visible page when every page is marked hidden", () => {
+    const l = validateLayout(makeLayout([
+      { id: "a", name: "A", columns: 4, rows: 2, hidden: true, items: [] },
+      { id: "b", name: "B", columns: 4, rows: 2, hidden: true, parent: "a", items: [] },
+    ]));
+    expect(l.pages[0]!.hidden).toBeUndefined();
+    expect(l.pages[1]!.hidden).toBe(true);
+    expect(l.pages.some((p) => !p.hidden)).toBe(true);
+  });
+
+  test("theme.screen.navRail omits off, keeps left/right/bottom, and rejects invalid values", () => {
+    expect(NAV_RAIL_POSITIONS).toEqual(["off", "left", "right", "bottom"]);
+    const p = [{ id: "p", name: "P", columns: 4, rows: 2, items: [] }];
+    expect(validateLayout(makeLayout(p, { navRail: "off" })).theme?.screen?.navRail).toBeUndefined();
+    for (const pos of ["left", "right", "bottom"] as const) {
+      const l = validateLayout(makeLayout(p, { navRail: pos }));
+      expect(l.theme?.screen?.navRail).toBe(pos);
+      expect(validateLayout(JSON.parse(JSON.stringify(l)))).toEqual(l);
+    }
+    expect(() => validateLayout(makeLayout(p, { navRail: "top" }))).toThrow("theme.screen.navRail must be one of off, left, right, bottom");
+    expect(() => validateLayout(makeLayout(p, { navRail: true }))).toThrow("theme.screen.navRail");
   });
 });

@@ -198,4 +198,13 @@ export const VI_SCREENS: Record<string, string> = {
   "Wi-Fi": "Wi-Fi",
   "Scan the QR code or open the link on a phone signed in to the same Tailscale network.": "Quét mã QR hoặc mở liên kết trên điện thoại đã đăng nhập cùng mạng Tailscale.",
   "Scan the QR code or open the link on a phone that can reach this address.": "Quét mã QR hoặc mở liên kết trên điện thoại có thể truy cập địa chỉ này.",
+  "Expand sub-pages": "Mở rộng trang phụ",
+  "Collapse sub-pages": "Thu gọn trang phụ",
+  "Sub": "Phụ",
+  "Sub-pages · {n}": "Trang phụ · {n}",
+  "Sub-page (hidden from swipe)": "Trang phụ (ẩn khi vuốt)",
+  "Hidden from horizontal swiping and page dots. Open it from a Switch screen button.": "Ẩn khỏi vuốt ngang và chấm trang. Mở bằng nút Chuyển màn hình.",
+  "Keep at least one visible screen so the deck is never empty.": "Giữ lại ít nhất một màn hình hiển thị để bảng không bị trống.",
+  "Parent screen": "Màn hình cha",
+  "Optional. Groups this sub-page under a screen and sets its default Back destination.": "Tùy chọn. Gom trang phụ này dưới một màn hình và đặt đích Quay lại mặc định.",
 };

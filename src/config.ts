@@ -293,6 +293,8 @@ export type AutoIdleMode = "dim" | "standby" | "sleep";
 export const AUTO_IDLE_MODES: AutoIdleMode[] = ["dim", "standby", "sleep"];
 export type SwipeThreshold = "normal" | "firm";
 export const SWIPE_THRESHOLDS: SwipeThreshold[] = ["normal", "firm"];
+export type NavRailPosition = "off" | "left" | "right" | "bottom";
+export const NAV_RAIL_POSITIONS: NavRailPosition[] = ["off", "left", "right", "bottom"];
 
 export interface StandbySettings {
   enabled: boolean;      // default false
@@ -325,6 +327,8 @@ export interface ScreenSettings {
   hideDots?: boolean;
   /** Horizontal swipe sensitivity for page turns: normal (default, omitted) or firm. */
   swipeThreshold?: SwipeThreshold;
+  /** Optional one-tap page navigation rail: off (default, omitted), left, right, or bottom. */
+  navRail?: NavRailPosition;
   /** After a button that locks the computer: the phone that pressed it goes black (default), every phone, or none. */
   lockSleep?: LockSleep;
   /** The screenshot tool of buttons that do not pick their own. Missing = the first installed known app, else the system tool. */
@@ -363,6 +367,10 @@ export type Language = (typeof LANGUAGES)[number];
 export interface Page {
   id: string;
   name: string;
+  /** When true, hidden from horizontal swiping and page dots (opened via a page action or rule). */
+  hidden?: boolean;
+  /** Optional parent page id for grouping sub-pages and default Back destination. */
+  parent?: string;
   /** A partial look override while this page is shown (same fields as a theme package). */
   theme?: Look;
   columns: number; // 1-12
@@ -802,6 +810,10 @@ function validateScreen(v: any): ScreenSettings | undefined {
   if (v.wrap !== undefined) out.wrap = bool(v.wrap, "theme.screen.wrap");
   if (v.hideDots !== undefined) out.hideDots = bool(v.hideDots, "theme.screen.hideDots");
   if (v.swipeThreshold === "firm") out.swipeThreshold = "firm";
+  if (v.navRail !== undefined) {
+    if (!NAV_RAIL_POSITIONS.includes(v.navRail)) throw new Error(`theme.screen.navRail must be one of ${NAV_RAIL_POSITIONS.join(", ")}`);
+    if (v.navRail !== "off") out.navRail = v.navRail;
+  }
   if (v.lockSleep !== undefined) {
     if (!LOCK_SLEEP.includes(v.lockSleep)) throw new Error(`theme.screen.lockSleep must be one of ${LOCK_SLEEP.join(", ")}`);
     out.lockSleep = v.lockSleep;
@@ -1286,8 +1298,27 @@ export function validateLayout(raw: any): Layout {
     });
     const placed = placeItems(items, columns, rows, `page "${id}"`);
     const pageLook = p.theme === undefined || p.theme === null ? undefined : validateLook(p.theme, `${where}.theme`);
-    return { id, name: str(p.name ?? id, `${where}.name`), columns, rows: placed.rows, items: placed.items, ...(pageLook && Object.keys(pageLook).length ? { theme: pageLook } : {}) };
+    return {
+      id,
+      name: str(p.name ?? id, `${where}.name`),
+      ...(p.hidden === true ? { hidden: true } : {}),
+      columns,
+      rows: placed.rows,
+      items: placed.items,
+      ...(pageLook && Object.keys(pageLook).length ? { theme: pageLook } : {}),
+    };
   });
+  // Resolve optional parent page references (only non-empty string referencing another existing page, never self).
+  for (let i = 0; i < pages.length; i++) {
+    const rawParent = raw.pages[i]?.parent;
+    if (typeof rawParent === "string" && rawParent.length > 0 && rawParent !== pages[i]!.id && pageIds.has(rawParent)) {
+      pages[i]!.parent = rawParent;
+    }
+  }
+  // Guarantee at least one visible page so the deck is never blank if all pages were marked hidden.
+  if (pages.length > 0 && pages.every((pg) => pg.hidden === true)) {
+    delete pages[0]!.hidden;
+  }
   // the phone gets plugin data keyed by tile id, so a plugin tile id must be unique in the whole layout
   const pluginTiles = new Set<string>();
   for (const pg of pages) for (const it of pg.items) {

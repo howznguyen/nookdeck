@@ -290,6 +290,8 @@ export interface ScreenSettings {
   hideDots?: boolean
   /** horizontal swipe sensitivity: normal (default) or firm */
   swipeThreshold?: 'normal' | 'firm'
+  /** optional one-tap page navigation rail: off (default), left, right, or bottom */
+  navRail?: 'off' | 'left' | 'right' | 'bottom'
   /** after a button that locks the computer: this phone goes black (default), every phone, or none (the agent sends {type:'sleep'}) */
   lockSleep?: 'phone' | 'all' | 'off'
   standby?: {
@@ -330,6 +332,8 @@ export interface Alarm {
 export interface Page {
   id: string
   name: string
+  hidden?: boolean
+  parent?: string
   columns: number
   rows?: number
   items: Item[]

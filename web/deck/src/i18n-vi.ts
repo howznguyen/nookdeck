@@ -285,4 +285,6 @@ export const VI: { [en: string]: string } = {
   "15 min": "15 phút",
   "Rewind 10 seconds": "Tua lại 10 giây",
   "Forward 30 seconds": "Tua tới 30 giây",
+  "Back": "Quay lại",
+  "Pages": "Trang",
 }

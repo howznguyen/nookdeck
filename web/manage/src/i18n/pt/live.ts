@@ -93,4 +93,8 @@ export const PT_LIVE: Record<string, string> = {
   "Presses Greenshot's default keys: Print Screen for a region, Alt+Print Screen for a window, Ctrl+Print Screen for the whole screen.": "Pressiona as teclas padrão do Greenshot: Print Screen para uma área, Alt+Print Screen para uma janela, Ctrl+Print Screen para a tela inteira.",
   "Presses the shortcut of your screenshot app.": "Pressiona o atalho do seu app de captura.",
   "Runs this command on the computer, like the Command action.": "Executa este comando no computador, como a ação Comando.",
+  "Navigation rail": "Barra de navegação",
+  "Shows a compact one-tap list of visible pages so you can jump straight to any page without swiping.": "Mostra uma barra compacta com as páginas visíveis para alternar com um toque sem deslizar.",
+  "Left": "Esquerda",
+  "Right": "Direita",
 };

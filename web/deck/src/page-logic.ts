@@ -1,4 +1,21 @@
-/** Pure logic for page swiping and the page dots. No DOM, ES5-safe for Safari 12. */
+/** Pure logic for page swiping, page visibility, and the page dots. No DOM, ES5-safe for Safari 12. */
+
+/** Returns non-hidden pages for the horizontal swipe strip and page rail, falling back to all pages if every page is hidden. */
+export function visiblePages<T extends { id: string; hidden?: boolean }>(pages: T[]): T[] {
+  const out: T[] = []
+  for (let i = 0; i < pages.length; i++) {
+    if (!pages[i].hidden) out.push(pages[i])
+  }
+  return out.length > 0 ? out : pages
+}
+
+/** True when pageId exists in pages and is marked hidden (a sub-page opened by a page action or rule). */
+export function isHiddenPage<T extends { id: string; hidden?: boolean }>(pages: T[], pageId: string): boolean {
+  for (let i = 0; i < pages.length; i++) {
+    if (pages[i].id === pageId) return !!pages[i].hidden
+  }
+  return false
+}
 
 export type SwipeThreshold = 'normal' | 'firm'
 

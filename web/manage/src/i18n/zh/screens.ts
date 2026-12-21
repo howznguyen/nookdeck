@@ -188,4 +188,13 @@ export const ZH_SCREENS: Record<string, string> = {
   "Wi-Fi": "Wi-Fi",
   "Scan the QR code or open the link on a phone signed in to the same Tailscale network.": "请用已登录同一 Tailscale 网络的手机扫描二维码或打开链接。",
   "Scan the QR code or open the link on a phone that can reach this address.": "请用能访问此地址的手机扫描二维码或打开链接。",
+  "Expand sub-pages": "展开子页面",
+  "Collapse sub-pages": "折叠子页面",
+  "Sub": "子页",
+  "Sub-pages · {n}": "子页面 · {n}",
+  "Sub-page (hidden from swipe)": "子页面（滑动时隐藏）",
+  "Hidden from horizontal swiping and page dots. Open it from a Switch screen button.": "在横向滑动和页面圆点中隐藏。通过“切换屏幕”按钮打开。",
+  "Keep at least one visible screen so the deck is never empty.": "请至少保留一个可见屏幕，避免面板为空。",
+  "Parent screen": "父屏幕",
+  "Optional. Groups this sub-page under a screen and sets its default Back destination.": "可选。将此子页面归类到某个屏幕下，并设为默认的返回目标。",
 };

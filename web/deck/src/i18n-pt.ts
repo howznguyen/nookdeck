@@ -293,4 +293,6 @@ export const PT: { [en: string]: string } = {
   "15 min": "15 min",
   "Rewind 10 seconds": "Voltar 10 segundos",
   "Forward 30 seconds": "Avançar 30 segundos",
+  "Back": "Voltar",
+  "Pages": "Páginas",
 };

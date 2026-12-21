@@ -269,4 +269,6 @@ export const ZH: { [en: string]: string } = {
   "15 min": "15 分钟",
   "Rewind 10 seconds": "后退 10 秒",
   "Forward 30 seconds": "快进 30 秒",
+  "Back": "返回",
+  "Pages": "页面",
 }

@@ -202,6 +202,15 @@ export function ScreenPanel({ layout, pageId, update, orientation, onOrientation
               <SegmentedControl size="sm" aria-label={t("Swipe sensitivity")} value={screen.swipeThreshold ?? "normal"} onValueChange={(v) => setScreen({ swipeThreshold: v === "firm" ? "firm" : undefined })}
                 options={[{ value: "normal", label: t("Normal") }, { value: "firm", label: t("Firm") }]} />
             </Field>
+            <Field label={t("Navigation rail")} id="s-navrail" hint={t("Shows a compact one-tap list of visible pages so you can jump straight to any page without swiping.")}>
+              <SegmentedControl size="sm" aria-label={t("Navigation rail")} value={screen.navRail ?? "off"} onValueChange={(v) => setScreen({ navRail: v === "off" ? undefined : (v as "left" | "right" | "bottom") })}
+                options={[
+                  { value: "off", label: t("Off") },
+                  { value: "left", label: t("Left") },
+                  { value: "right", label: t("Right") },
+                  { value: "bottom", label: t("Bottom") },
+                ]} />
+            </Field>
           </Section>
 
           <Section title={t("When a button locks the computer")} hint={t("For the Lock computer button (ctrl+cmd+q), also inside a macro.")}>

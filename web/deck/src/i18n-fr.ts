@@ -293,4 +293,6 @@ export const FR: { [en: string]: string } = {
   "15 min": "15 min",
   "Rewind 10 seconds": "Reculer de 10 secondes",
   "Forward 30 seconds": "Avancer de 30 secondes",
+  "Back": "Retour",
+  "Pages": "Pages",
 }

@@ -93,4 +93,8 @@ export const ZH_LIVE: Record<string, string> = {
   "Presses Greenshot's default keys: Print Screen for a region, Alt+Print Screen for a window, Ctrl+Print Screen for the whole screen.": "按下 Greenshot 的默认按键：Print Screen 截取区域，Alt+Print Screen 截取窗口，Ctrl+Print Screen 截取整个屏幕。",
   "Presses the shortcut of your screenshot app.": "按下你的截图应用的快捷键。",
   "Runs this command on the computer, like the Command action.": "在电脑上运行此命令，与“命令”操作相同。",
+  "Navigation rail": "页面导航栏",
+  "Shows a compact one-tap list of visible pages so you can jump straight to any page without swiping.": "显示紧凑的可见页面列表，无需滑动即可一键跳转。",
+  "Left": "左侧",
+  "Right": "右侧",
 };

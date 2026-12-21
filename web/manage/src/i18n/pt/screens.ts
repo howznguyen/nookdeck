@@ -198,4 +198,13 @@ export const PT_SCREENS: Record<string, string> = {
   "Wi-Fi": "Wi-Fi",
   "Scan the QR code or open the link on a phone signed in to the same Tailscale network.": "Escaneie o QR code ou abra o link em um celular conectado à mesma rede Tailscale.",
   "Scan the QR code or open the link on a phone that can reach this address.": "Escaneie o QR code ou abra o link em um celular que alcance este endereço.",
+  "Expand sub-pages": "Expandir subpáginas",
+  "Collapse sub-pages": "Recolher subpáginas",
+  "Sub": "Sub",
+  "Sub-pages · {n}": "Subpáginas · {n}",
+  "Sub-page (hidden from swipe)": "Subpágina (oculta ao deslizar)",
+  "Hidden from horizontal swiping and page dots. Open it from a Switch screen button.": "Oculta do deslize horizontal e dos pontos de página. Abra por um botão Trocar tela.",
+  "Keep at least one visible screen so the deck is never empty.": "Mantenha pelo menos uma tela visível para o painel nunca ficar vazio.",
+  "Parent screen": "Tela pai",
+  "Optional. Groups this sub-page under a screen and sets its default Back destination.": "Opcional. Agrupa esta subpágina em uma tela e define o destino padrão de Voltar.",
 };

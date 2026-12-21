@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSwipeSettle, dotsVisible, edgeWrap, isNoSwipeTarget, meetsSwipeThreshold, swipeMetrics, swipeTarget, DOTS_FLASH_MS, SWIPE_SETTLE_MS } from "../web/deck/src/page-logic";
+import { createSwipeSettle, dotsVisible, edgeWrap, isHiddenPage, isNoSwipeTarget, meetsSwipeThreshold, swipeMetrics, swipeTarget, visiblePages, DOTS_FLASH_MS, SWIPE_SETTLE_MS } from "../web/deck/src/page-logic";
 import { fitTextSize, textEm } from "../web/deck/src/now-playing-utils";
 import { isLockAction, isLockKeys, sleepTargets } from "../web/shared/lock";
 
@@ -124,6 +124,36 @@ test("dotsVisible: always when not hidden; hidden dots only during the flash", (
   expect(dotsVisible(true, 0, 1000)).toBe(false);
   expect(dotsVisible(true, 1000 + DOTS_FLASH_MS, 1000)).toBe(true);
   expect(dotsVisible(true, 999, 1000)).toBe(false);
+});
+
+describe("visiblePages and isHiddenPage: sub-pages excluded from horizontal strip", () => {
+  const sample = [
+    { id: "home", name: "Home" },
+    { id: "figma", name: "Figma", hidden: true },
+    { id: "tools", name: "Tools", hidden: false },
+    { id: "obs", name: "OBS", hidden: true },
+  ];
+
+  test("visiblePages filters out hidden pages while preserving order", () => {
+    expect(visiblePages(sample).map((p) => p.id)).toEqual(["home", "tools"]);
+  });
+
+  test("visiblePages falls back to all pages when every page is hidden", () => {
+    const allHidden = [
+      { id: "a", hidden: true },
+      { id: "b", hidden: true },
+    ];
+    expect(visiblePages(allHidden)).toEqual(allHidden);
+    expect(visiblePages([])).toEqual([]);
+  });
+
+  test("isHiddenPage reports true only for existing pages marked hidden", () => {
+    expect(isHiddenPage(sample, "figma")).toBe(true);
+    expect(isHiddenPage(sample, "obs")).toBe(true);
+    expect(isHiddenPage(sample, "home")).toBe(false);
+    expect(isHiddenPage(sample, "tools")).toBe(false);
+    expect(isHiddenPage(sample, "missing")).toBe(false);
+  });
 });
 
 describe("createSwipeSettle: rapid consecutive swipes vs single long fling (#30)", () => {

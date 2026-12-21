@@ -16,7 +16,7 @@ import { ScreenLayer, ScreenSheet } from './screen'
 import { swapPreview } from './swap'
 import { LiveBadge, OnAirSign, OnAirTile } from './onair'
 import { liveView, signVisible, PEEK_MS, type LiveView } from './live-logic'
-import { DOTS_FLASH_MS, SWIPE_SETTLE_MS, createSwipeSettle, dotsVisible, edgeWrap, isNoSwipeTarget, meetsSwipeThreshold, supportsNativeSnapStop, swipeTarget, type SwipeSettle, type SwipeThreshold } from './page-logic'
+import { DOTS_FLASH_MS, SWIPE_SETTLE_MS, createSwipeSettle, dotsVisible, edgeWrap, isHiddenPage, isNoSwipeTarget, meetsSwipeThreshold, supportsNativeSnapStop, swipeTarget, visiblePages, type SwipeSettle, type SwipeThreshold } from './page-logic'
 import type { OnAirMsg } from '../../shared/onair'
 import { coreTileOf, previewSlot } from './plugin-logic'
 import { CameraView, setCameraBase } from './camera'
@@ -1048,7 +1048,14 @@ export function Deck(props: DeckProps) {
   }, [hass])
   const rootRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
+  const subBodyRef = useRef<HTMLDivElement>(null)
   const [pageIdx, setPageIdx] = useState(0)
+  const [subPageId, setSubPageId] = useState<string | null>(null)
+  const [returnPageId, setReturnPageId] = useState<string | null>(null)
+  const subPageIdRef = useRef<string | null>(null)
+  subPageIdRef.current = subPageId
+  const returnPageIdRef = useRef<string | null>(null)
+  returnPageIdRef.current = returnPageId
   const [fx, setFx] = useState<{ [k: string]: string }>({})
   const [toast, setToast] = useState('')
   const [sheet, setSheet] = useState<{ page: Page; item: Item } | null>(null)
@@ -1064,6 +1071,7 @@ export function Deck(props: DeckProps) {
   const [full, setFull] = useState(false)
   const [vp, setVp] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
   const [box, setBox] = useState<Box>(() => ({ w: window.innerWidth - 28, h: window.innerHeight - 160, gap: 10 }))
+  const [subBox, setSubBox] = useState<Box>(() => ({ w: window.innerWidth - 28, h: window.innerHeight - 200, gap: 10 }))
   const [proc, setProc] = useState<'cpu' | 'mem' | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const dragRef = useRef<Drag | null>(null)
@@ -1073,9 +1081,13 @@ export function Deck(props: DeckProps) {
   const idxRef = useRef(0)
   const active = props.open || !!props.standalone || preview
 
-  const pages = (st.layout && st.layout.pages) || []
+  const allPages = (st.layout && st.layout.pages) || []
+  const pages = visiblePages(allPages)
+  const allPagesRef = useRef(allPages)
+  allPagesRef.current = allPages
   const pagesRef = useRef(pages)
   pagesRef.current = pages
+  const subPage = subPageId ? (allPages.find((p) => p.id === subPageId) || null) : null
   // last ~60 samples of each metric, kept client side for the sparklines
   const histRef = useRef<Hist>({ cpu: [], mem: [], rx: [], tx: [], load: [], gpu: [] })
   const lastStats = useRef<Stats | null>(null)
@@ -1108,6 +1120,9 @@ export function Deck(props: DeckProps) {
   }
   const boxRef = useRef(box)
   boxRef.current = box
+  const subBoxRef = useRef(subBox)
+  subBoxRef.current = subBox
+  const boxFor = (pid: string) => (subPageIdRef.current === pid ? subBoxRef.current : boxRef.current)
   const swiped = useRef(0)
   const goToRef = useRef<(i: number, force?: boolean) => void>(() => {})
   const swipeGuardRef = useRef<SwipeSettle | null>(null)
@@ -1203,8 +1218,18 @@ export function Deck(props: DeckProps) {
       const n = d.np !== undefined ? splitNp(String(d.np)) : null
       setPv((s) => ({ pluginData: d.pluginData && typeof d.pluginData === 'object' ? d.pluginData : null, layout: lay || null, selectedId: d.selectedId || null, np: n ? n.np : s.np, clean: n ? n.clean || s.clean : s.clean }))
       if (d.pageId) {
-        const i = ((d.layout && d.layout.pages) || []).findIndex((p: Page) => p.id === d.pageId)
-        if (i >= 0) window.setTimeout(() => scrollTo(i), 0)
+        const nextAll: Page[] = (lay && lay.pages) || []
+        const nextVis = visiblePages(nextAll)
+        const i = nextVis.findIndex((p: Page) => p.id === d.pageId)
+        if (i >= 0) {
+          setSubPageId(null)
+          setReturnPageId(null)
+          window.setTimeout(() => scrollTo(i), 0)
+        } else if (isHiddenPage(nextAll, d.pageId)) {
+          const hp = nextAll.find((p: Page) => p.id === d.pageId)
+          setSubPageId(d.pageId)
+          setReturnPageId(hp && hp.parent ? hp.parent : null)
+        }
       }
     }
     window.addEventListener('message', on)
@@ -1217,11 +1242,11 @@ export function Deck(props: DeckProps) {
   useEffect(() => {
     if (!preview || !pv.np || pv.np.indexOf('ha-sheet') !== 0) return
     const want = pv.np.split(':')[1] || 'climate'
-    for (let i = 0; i < pages.length; i++)
-      for (let j = 0; j < pages[i].items.length; j++) {
-        const it = pages[i].items[j]
+    for (let i = 0; i < allPages.length; i++)
+      for (let j = 0; j < allPages[i].items.length; j++) {
+        const it = allPages[i].items[j]
         if (it.kind === 'widget' && it.widget === 'entity' && it.entity && it.entity.id.split('.')[0] === want) {
-          setSheet({ page: pages[i], item: it })
+          setSheet({ page: allPages[i], item: it })
           return
         }
       }
@@ -1249,10 +1274,10 @@ export function Deck(props: DeckProps) {
   useEffect(() => {
     const g = st.goto
     if (!g) return
-    const i = pagesRef.current.findIndex((p) => p.id === g.pageId)
-    if (i < 0) return
+    const target = allPagesRef.current.find((p) => p.id === g.pageId)
+    if (!target) return
     if (g.countdown <= 0) {
-      goTo(i)
+      navigateToPage(g.pageId)
       return
     }
     setGt({ req: g, left: Math.ceil(g.countdown) })
@@ -1261,9 +1286,9 @@ export function Deck(props: DeckProps) {
     if (!gt) return
     const t = window.setTimeout(() => {
       if (gt.left <= 1) {
-        const i = pagesRef.current.findIndex((p) => p.id === gt.req.pageId)
+        const pid = gt.req.pageId
         setGt(null)
-        if (i >= 0) goTo(i)
+        navigateToPage(pid)
       } else setGt({ req: gt.req, left: gt.left - 1 })
     }, 1000)
     return () => clearTimeout(t)
@@ -1409,6 +1434,44 @@ export function Deck(props: DeckProps) {
   }
   goToRef.current = goTo
 
+  /** Navigate to a visible page (closing any sub-page) or open a hidden sub-page overlay. */
+  const navigateToPage = (targetId: string): boolean => {
+    const vis = pagesRef.current
+    const vi = vis.findIndex((p) => p.id === targetId)
+    if (vi >= 0) {
+      setSubPageId(null)
+      setReturnPageId(null)
+      goTo(vi, true)
+      return true
+    }
+    const target = allPagesRef.current.find((p) => p.id === targetId)
+    if (target) {
+      if (!subPageIdRef.current || !returnPageIdRef.current) {
+        const curVis = vis[idxRef.current]
+        setReturnPageId(curVis ? curVis.id : (target.parent || null))
+      }
+      setSubPageId(target.id)
+      if (preview) report(target)
+      return true
+    }
+    return false
+  }
+
+  /** Close the current hidden sub-page and return to returnPageId, its parent, or the first visible page. */
+  const closeSubPage = () => {
+    const curSub = subPageIdRef.current ? (allPagesRef.current.find((p) => p.id === subPageIdRef.current) || null) : null
+    const vis = pagesRef.current
+    let ti = -1
+    if (returnPageIdRef.current) ti = vis.findIndex((p) => p.id === returnPageIdRef.current)
+    if (ti < 0 && curSub && curSub.parent) ti = vis.findIndex((p) => p.id === curSub.parent)
+    if (ti < 0) ti = 0
+    setSubPageId(null)
+    setReturnPageId(null)
+    if (vis.length > 0) goTo(ti, true)
+  }
+
+  const navRail = scrSet && (scrSet.navRail === 'left' || scrSet.navRail === 'right' || scrSet.navRail === 'bottom') ? scrSet.navRail : 'off'
+  const showRail = navRail !== 'off' && pages.length > 1
   const hmode = st.status === 'pair' ? 'full' : headerMode(st.layout ? st.layout.theme : undefined)
   // measure the room the grid has (local frame, so it is right when the deck is rotated)
   const measure = () => {
@@ -1427,6 +1490,21 @@ export function Deck(props: DeckProps) {
     }
     setBox((b) => (b.w === next.w && b.h === next.h && b.gap === next.gap ? b : next))
   }
+  const measureSub = () => {
+    const body = subBodyRef.current
+    const grid = body && (body.firstElementChild as HTMLElement | null)
+    if (!body || !grid) return
+    const bcs = getComputedStyle(body)
+    const gcs = getComputedStyle(grid) as any
+    const px = (v: string | null) => parseFloat(v || '') || 0
+    const gap = px(gcs.gridRowGap) || px(gcs.rowGap) || 0
+    const next = {
+      w: Math.round(body.clientWidth - px(bcs.paddingLeft) - px(bcs.paddingRight)),
+      h: Math.round(body.clientHeight - px(bcs.paddingTop) - px(bcs.paddingBottom)),
+      gap: Math.round(gap),
+    }
+    setSubBox((b) => (b.w === next.w && b.h === next.h && b.gap === next.gap ? b : next))
+  }
   useEffect(() => {
     if (!active) return
     const t = window.setTimeout(measure, 0)
@@ -1439,7 +1517,20 @@ export function Deck(props: DeckProps) {
       clearTimeout(t2)
       if (ro) ro.disconnect()
     }
-  }, [active, st.status, st.layout, vp.w, vp.h, rotated, hmode])
+  }, [active, st.status, st.layout, vp.w, vp.h, rotated, hmode, navRail])
+  useEffect(() => {
+    if (!active || !subPageId) return
+    const t = window.setTimeout(measureSub, 0)
+    const RO = (window as any).ResizeObserver
+    const ro = RO && subBodyRef.current ? new RO(measureSub) : null
+    if (ro) ro.observe(subBodyRef.current)
+    const t2 = window.setTimeout(measureSub, 320)
+    return () => {
+      clearTimeout(t)
+      clearTimeout(t2)
+      if (ro) ro.disconnect()
+    }
+  }, [active, st.status, st.layout, vp.w, vp.h, rotated, hmode, navRail, subPageId])
 
   // restore the last page once the first layout arrives; keep position when the layout changes
   useEffect(() => {
@@ -1450,6 +1541,17 @@ export function Deck(props: DeckProps) {
       const j = pages.findIndex((p) => p.id === saved)
       if (j >= 0) i = j
       restored.current = true
+    }
+    if (subPageIdRef.current) {
+      const vi = pages.findIndex((p) => p.id === subPageIdRef.current)
+      if (vi >= 0) {
+        setSubPageId(null)
+        setReturnPageId(null)
+        i = vi
+      } else if (!allPages.some((p) => p.id === subPageIdRef.current)) {
+        setSubPageId(null)
+        setReturnPageId(null)
+      }
     }
     if (i >= pages.length) i = pages.length - 1
     const t = window.setTimeout(() => scrollTo(i), 0)
@@ -1473,7 +1575,7 @@ export function Deck(props: DeckProps) {
     snap()
     const t = window.setTimeout(snap, 320)
     return () => clearTimeout(t)
-  }, [active, vp.w, vp.h, rotated])
+  }, [active, vp.w, vp.h, rotated, navRail])
 
   // a finger on the strip: no programmatic scroll writes until it lifts (and the fling has settled),
   // and touches starting inside sliders / [data-no-swipe] lock horizontal strip scrolling until release.
@@ -1907,9 +2009,7 @@ export function Deck(props: DeckProps) {
     const a = item.action
     if (!a) return
     if (a.type === 'page') {
-      const i = pages.findIndex((p) => p.id === a.page)
-      if (i >= 0) goTo(i)
-      else showToast(t('Page "{0}" not found', a.page))
+      if (!navigateToPage(a.page)) showToast(t('Page "{0}" not found', a.page))
       return
     }
     const key = page.id + '/' + item.id
@@ -1945,8 +2045,9 @@ export function Deck(props: DeckProps) {
     return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) }
   }
   const dragTarget = (d: Drag, page: Page, items: Placed[], rx: number, ry: number): Drag => {
-    const cell = cellSize(page, boxRef.current)
-    const step = cell + boxRef.current.gap
+    const b = boxFor(page.id)
+    const cell = cellSize(page, b)
+    const step = cell + b.gap
     const cols = Math.max(1, page.columns | 0)
     const rows = Math.max(1, (page.rows || 4) | 0)
     const it = items.find((o) => o.id === d.itemId)
@@ -1961,8 +2062,8 @@ export function Deck(props: DeckProps) {
       ty = Math.round((ry - d.gy) / step)
       valid = tx >= 0 && ty >= 0 && tx + tw <= cols && ty + th <= rows
     } else {
-      tw = Math.min(cols - it.px, Math.max(1, Math.round((rx - it.px * step + boxRef.current.gap) / step)))
-      th = Math.min(rows - it.py, Math.max(1, Math.round((ry - it.py * step + boxRef.current.gap) / step)))
+      tw = Math.min(cols - it.px, Math.max(1, Math.round((rx - it.px * step + b.gap) / step)))
+      th = Math.min(rows - it.py, Math.max(1, Math.round((ry - it.py * step + b.gap) / step)))
     }
     let swap: Drag['swap'] = undefined
     if (valid && overlaps(items, it.id, tx, ty, tw, th)) {
@@ -1988,7 +2089,8 @@ export function Deck(props: DeckProps) {
     const o = gridOrigin(page.id)
     if (!o) return
     const p = toLocal(e.clientX, e.clientY)
-    const step = cellSize(page, boxRef.current) + boxRef.current.gap
+    const b = boxFor(page.id)
+    const step = cellSize(page, b) + b.gap
     const items = placeItems(page)
     const start: Drag = {
       kind,
@@ -2071,7 +2173,7 @@ export function Deck(props: DeckProps) {
   const holdEnd = () => clearTimeout(holdT.current)
   const dotCls = st.status === 'online' ? 'pd-dot pd-dot--live' : st.status === 'connecting' ? 'pd-dot pd-dot--warn' : st.status === 'offline' ? 'pd-dot pd-dot--bad' : 'pd-dot'
   const statusText = st.status === 'pair' ? t('not paired') : st.status === 'online' ? t('connected') : st.status === 'connecting' ? t('connecting') : t('disconnected') + (st.closeCode ? ' (' + st.closeCode + ')' : '')
-  const cur = pages[pageIdx]
+  const cur = subPage || pages[pageIdx]
   const canClose = !props.standalone && !preview && !!props.onClose
   const showFs = !preview && fsSupported() && st.status !== 'pair' && !inNookdeckApp(navigator.userAgent)
   const theme = (st.layout && st.layout.theme) || {}
@@ -2151,6 +2253,141 @@ export function Deck(props: DeckProps) {
   const effT = themeOff ? undefined : effectiveTheme(st.layout ? st.layout.theme : undefined, { theme: pageTheme })
   const tt = tileThemeOf(theme, effT)
 
+  const renderGrid = (p: Page, useBox: Box) => {
+    const cols = Math.max(1, p.columns | 0)
+    const rows = Math.max(1, (p.rows || 4) | 0)
+    const cell = cellSize(p, useBox)
+    const step = cell + useBox.gap
+    const items = placeItems(p)
+    const dg = drag && drag.pageId === p.id ? drag : null
+    // empty slots (preview only): every cell no tile covers
+    const slots = []
+    if (preview && !pv.clean) {
+      for (let y = 0; y < rows; y++)
+        for (let x = 0; x < cols; x++) {
+          if (items.some((o) => x >= o.px && x < o.px + o.pw && y >= o.py && y < o.py + o.ph)) continue
+          slots.push(
+            <div
+              key={'s' + x + '-' + y}
+              class="pd-slot"
+              style={{ gridColumn: x + 1 + ' / span 1', gridRow: y + 1 + ' / span 1' }}
+              onClick={() => {
+                post({ type: 'pd-select', pageId: p.id, itemId: null, x, y })
+                setPv((s) => Object.assign({}, s, { selectedId: null }))
+              }}
+            />
+          )
+        }
+    }
+    return (
+      <div
+        class="pd-grid"
+        data-grid={p.id}
+        style={{ gridTemplateColumns: 'repeat(' + cols + ', ' + cell + 'px)', gridTemplateRows: 'repeat(' + rows + ', ' + cell + 'px)', left: shift ? shift.x + 'px' : '', top: shift ? shift.y + 'px' : '' }}
+      >
+        {slots}
+        {items.map((it) => (
+          <Tile
+            key={it.id}
+            page={p}
+            item={it}
+            stats={st.stats}
+            fx={fx[p.id + '/' + it.id] || ''}
+            selected={preview && pv.selectedId === it.id}
+            dragging={!!dg && dg.itemId === it.id && dg.kind === 'move'}
+            showHandle={preview && pv.selectedId === it.id}
+            tw={cell * it.pw + useBox.gap * (it.pw - 1)}
+            th={cell * it.ph + useBox.gap * (it.ph - 1)}
+            scale={scale}
+            tt={tt}
+            preview={preview}
+            ai={st.ai}
+            waitingProjects={st.perms.map((pm) => pm.project)}
+            onWidget={(k) => setProc(k === 'memory' ? 'mem' : 'cpu')}
+            hist={hist}
+            media={st.media}
+            assets={st.layout ? st.layout.assets : undefined}
+            last={st.lastMedia}
+            onMedia={onMedia}
+            onVolume={onVolume}
+            hassEnt={it.entity && hass ? hass.entities[it.entity.id] : undefined}
+            hassForceOn={it.entity && opt[it.entity.id] ? opt[it.entity.id].on : undefined}
+            hassConnected={hass ? hass.connected : true}
+            wxData={st.weather ? st.weather[it.id] : undefined}
+            pushed={it.push && st.pushed ? st.pushed[it.push.key] : undefined}
+            plug={it.widget === 'plugin' ? (preview ? previewSlot(pv.pluginData, it.id, it.plugin ? it.plugin.widget : it.id, it.plugin ? it.plugin.id : undefined) : st.plugins ? st.plugins[it.id] : null) : (it.widget === 'weather' || it.widget === 'quota' || (it.widget === 'clock' && !!it.clock && it.clock.style === 'weather')) && !preview && st.plugins ? st.plugins[it.id] : undefined}
+            notes={st.notes}
+            entPend={it.entity ? pend[it.entity.id] : undefined}
+            onCard={pressCard}
+            onEntity={(pg, itm) => setSheet({ page: pg, item: itm })}
+            onStep={stepTemp}
+            onLight={(pg, itm, op, v) => { ctl(pg, itm, op, v) }}
+            busy={!!run[p.id + '/' + it.id]}
+            sound={it.action && it.action.type === 'sound' && st.sounds ? st.sounds[soundKey(it.action.sound)] : undefined}
+            live={it.kind === 'button' ? liveView(it.action, st.onair) : undefined}
+            onair={it.widget === 'onair' ? st.onair : undefined}
+            onPress={press}
+            onDown={onDown}
+          />
+        ))}
+        {dg && dg.moved ? (
+          <div
+            class={'pd-hl' + (dg.valid ? '' : ' pd-hl--bad')}
+            style={{
+              left: dg.tx * step + 'px',
+              top: dg.ty * step + 'px',
+              width: dg.tw * cell + (dg.tw - 1) * useBox.gap + 'px',
+              height: dg.th * cell + (dg.th - 1) * useBox.gap + 'px',
+            }}
+          />
+        ) : null}
+        {dg && dg.moved && dg.swap
+          ? dg.swap.map((m) => (
+              <div key={'sw' + m.id}>
+                <div class="pd-swap" style={{ left: m.px * step + 'px', top: m.py * step + 'px', width: m.pw * cell + (m.pw - 1) * useBox.gap + 'px', height: m.ph * cell + (m.ph - 1) * useBox.gap + 'px' }}>
+                  <Icon name="arrows-shuffle" size={18} />
+                </div>
+                <div class="pd-swap pd-swap--to" style={{ left: m.nx * step + 'px', top: m.ny * step + 'px', width: m.pw * cell + (m.pw - 1) * useBox.gap + 'px', height: m.ph * cell + (m.ph - 1) * useBox.gap + 'px' }} />
+              </div>
+            ))
+          : null}
+        {dg && dg.moved && dg.kind === 'move' ? (
+          <div
+            class="pd-ghost"
+            style={{
+              left: dg.rx - dg.gx + 'px',
+              top: dg.ry - dg.gy + 'px',
+              width: dg.tw * cell + (dg.tw - 1) * useBox.gap + 'px',
+              height: dg.th * cell + (dg.th - 1) * useBox.gap + 'px',
+            }}
+          />
+        ) : null}
+      </div>
+    )
+  }
+
+  const navRailEl = showRail ? (
+    <nav class={'pd-navrail pd-navrail--' + navRail} data-no-swipe="1" data-part="nav-rail" role="tablist" aria-label={t('Pages')}>
+      <div class="pd-navrail__list">
+        {pages.map((p, i) => {
+          const on = !subPage && i === pageIdx
+          return (
+            <button
+              key={p.id}
+              type="button"
+              role="tab"
+              aria-selected={on ? 'true' : 'false'}
+              class={'pd-navrail__item' + (on ? ' pd-navrail__item--on' : '')}
+              onClick={() => navigateToPage(p.id)}
+            >
+              <span class="pd-navrail__label">{p.name || p.id}</span>
+            </button>
+          )
+        })}
+      </div>
+    </nav>
+  ) : null
+
   return (
     <div class={'pd-root' + (preview ? ' pd-root--preview' : '') + (rotated ? ' pd-root--rot' : '') + (Math.min(vp.w, vp.h) <= 340 ? ' pd-root--sm' : '') + (lite ? ' pd-lite' : '') + (hmode !== 'full' ? ' pd-hdr--' + hmode : '')} ref={rootRef} data-pd-theme="dark" style={rootStyle}>
       <div class="pd-bgimg" data-part="background" aria-hidden="true" />
@@ -2209,141 +2446,52 @@ export function Deck(props: DeckProps) {
           {st.status === 'pair' ? (
             <PairForm client={client} notice={st.notice} pin={props.pin} />
           ) : (
-            <>
-              <div class={'pd-pager' + (rotated ? ' pd-pager--rot' : '')} ref={stripRef} onScroll={onScroll}>
-                {pages.length === 0 ? (
-                  <div class="pd-page">
-                    <div class="pd-empty">{t('Waiting for layout...')}</div>
+            <div class={'pd-body' + (showRail ? ' pd-body--rail-' + navRail : '')}>
+              {showRail && navRail === 'left' ? navRailEl : null}
+              <div class="pd-stage">
+                <div class={'pd-pager' + (rotated ? ' pd-pager--rot' : '') + (subPage ? ' pd-pager--hidden' : '')} ref={stripRef} onScroll={onScroll}>
+                  {pages.length === 0 ? (
+                    <div class="pd-page">
+                      <div class="pd-empty">{t('Waiting for layout...')}</div>
+                    </div>
+                  ) : null}
+                  {pages.map((p, pi) => {
+                    // only the page on screen and its neighbours get tiles: an old phone (iPhone 5s) chokes on building
+                    // and re-rendering every page each second; the far pages stay as empty slides so swiping still lines up
+                    if (!preview && Math.abs(pi - pageIdx) > 1) return <div class="pd-page" key={p.id} />
+                    return (
+                      <div class="pd-page" key={p.id}>
+                        {renderGrid(p, box)}
+                      </div>
+                    )
+                  })}
+                </div>
+                {!showRail && !subPage && pages.length > 1 ? (
+                  <div class={'pd-dots' + (hideDots ? ' pd-dots--auto' : '') + (dotsVisible(hideDots, dotsUntil, Date.now()) ? '' : ' pd-dots--off')} role="tablist" data-part="page-dots">
+                    {pages.map((p, i) => (
+                      <button key={p.id} type="button" role="tab" aria-label={p.name || p.id} class="pd-dots__b" onClick={() => goTo(i)}>
+                        <span class={'pd-dots__d' + (i === pageIdx ? ' pd-dots__d--on' : '')} />
+                      </button>
+                    ))}
                   </div>
                 ) : null}
-                {pages.map((p, pi) => {
-                  // only the page on screen and its neighbours get tiles: an old phone (iPhone 5s) chokes on building
-                  // and re-rendering every page each second; the far pages stay as empty slides so swiping still lines up
-                  if (!preview && Math.abs(pi - pageIdx) > 1) return <div class="pd-page" key={p.id} />
-                  const cols = Math.max(1, p.columns | 0)
-                  const rows = Math.max(1, (p.rows || 4) | 0)
-                  const cell = cellSize(p, box)
-                  const step = cell + box.gap
-                  const items = placeItems(p)
-                  const dg = drag && drag.pageId === p.id ? drag : null
-                  // empty slots (preview only): every cell no tile covers
-                  const slots = []
-                  if (preview && !pv.clean) {
-                    for (let y = 0; y < rows; y++)
-                      for (let x = 0; x < cols; x++) {
-                        if (items.some((o) => x >= o.px && x < o.px + o.pw && y >= o.py && y < o.py + o.ph)) continue
-                        slots.push(
-                          <div
-                            key={'s' + x + '-' + y}
-                            class="pd-slot"
-                            style={{ gridColumn: x + 1 + ' / span 1', gridRow: y + 1 + ' / span 1' }}
-                            onClick={() => {
-                              post({ type: 'pd-select', pageId: p.id, itemId: null, x, y })
-                              setPv((s) => Object.assign({}, s, { selectedId: null }))
-                            }}
-                          />
-                        )
-                      }
-                  }
-                  return (
-                    <div class="pd-page" key={p.id}>
-                      <div
-                        class="pd-grid"
-                        data-grid={p.id}
-                        style={{ gridTemplateColumns: 'repeat(' + cols + ', ' + cell + 'px)', gridTemplateRows: 'repeat(' + rows + ', ' + cell + 'px)', left: shift ? shift.x + 'px' : '', top: shift ? shift.y + 'px' : '' }}
-                      >
-                        {slots}
-                        {items.map((it) => (
-                          <Tile
-                            key={it.id}
-                            page={p}
-                            item={it}
-                            stats={st.stats}
-                            fx={fx[p.id + '/' + it.id] || ''}
-                            selected={preview && pv.selectedId === it.id}
-                            dragging={!!dg && dg.itemId === it.id && dg.kind === 'move'}
-                            showHandle={preview && pv.selectedId === it.id}
-                            tw={cell * it.pw + box.gap * (it.pw - 1)}
-                            th={cell * it.ph + box.gap * (it.ph - 1)}
-                            scale={scale}
-                            tt={tt}
-                            preview={preview}
-                            ai={st.ai}
-                            waitingProjects={st.perms.map((p) => p.project)}
-                            onWidget={(k) => setProc(k === 'memory' ? 'mem' : 'cpu')}
-                            hist={hist}
-                            media={st.media}
-                            assets={st.layout ? st.layout.assets : undefined}
-                            last={st.lastMedia}
-                            onMedia={onMedia}
-                            onVolume={onVolume}
-                            hassEnt={it.entity && hass ? hass.entities[it.entity.id] : undefined}
-                            hassForceOn={it.entity && opt[it.entity.id] ? opt[it.entity.id].on : undefined}
-                            hassConnected={hass ? hass.connected : true}
-                            wxData={st.weather ? st.weather[it.id] : undefined}
-                            pushed={it.push && st.pushed ? st.pushed[it.push.key] : undefined}
-                            plug={it.widget === 'plugin' ? (preview ? previewSlot(pv.pluginData, it.id, it.plugin ? it.plugin.widget : it.id, it.plugin ? it.plugin.id : undefined) : st.plugins ? st.plugins[it.id] : null) : (it.widget === 'weather' || it.widget === 'quota' || (it.widget === 'clock' && !!it.clock && it.clock.style === 'weather')) && !preview && st.plugins ? st.plugins[it.id] : undefined}
-                            notes={st.notes}
-                            entPend={it.entity ? pend[it.entity.id] : undefined}
-                            onCard={pressCard}
-                            onEntity={(pg, itm) => setSheet({ page: pg, item: itm })}
-                            onStep={stepTemp}
-                            onLight={(pg, itm, op, v) => { ctl(pg, itm, op, v) }}
-                            busy={!!run[p.id + '/' + it.id]}
-                            sound={it.action && it.action.type === 'sound' && st.sounds ? st.sounds[soundKey(it.action.sound)] : undefined}
-                            live={it.kind === 'button' ? liveView(it.action, st.onair) : undefined}
-                            onair={it.widget === 'onair' ? st.onair : undefined}
-                            onPress={press}
-                            onDown={onDown}
-                          />
-                        ))}
-                        {dg && dg.moved ? (
-                          <div
-                            class={'pd-hl' + (dg.valid ? '' : ' pd-hl--bad')}
-                            style={{
-                              left: dg.tx * step + 'px',
-                              top: dg.ty * step + 'px',
-                              width: dg.tw * cell + (dg.tw - 1) * box.gap + 'px',
-                              height: dg.th * cell + (dg.th - 1) * box.gap + 'px',
-                            }}
-                          />
-                        ) : null}
-                        {dg && dg.moved && dg.swap
-                          ? dg.swap.map((m) => (
-                              <div key={'sw' + m.id}>
-                                <div class="pd-swap" style={{ left: m.px * step + 'px', top: m.py * step + 'px', width: m.pw * cell + (m.pw - 1) * box.gap + 'px', height: m.ph * cell + (m.ph - 1) * box.gap + 'px' }}>
-                                  <Icon name="arrows-shuffle" size={18} />
-                                </div>
-                                <div class="pd-swap pd-swap--to" style={{ left: m.nx * step + 'px', top: m.ny * step + 'px', width: m.pw * cell + (m.pw - 1) * box.gap + 'px', height: m.ph * cell + (m.ph - 1) * box.gap + 'px' }} />
-                              </div>
-                            ))
-                          : null}
-                        {dg && dg.moved && dg.kind === 'move' ? (
-                          <div
-                            class="pd-ghost"
-                            style={{
-                              left: dg.rx - dg.gx + 'px',
-                              top: dg.ry - dg.gy + 'px',
-                              width: dg.tw * cell + (dg.tw - 1) * box.gap + 'px',
-                              height: dg.th * cell + (dg.th - 1) * box.gap + 'px',
-                            }}
-                          />
-                        ) : null}
-                      </div>
+                {subPage ? (
+                  <div class="pd-sub" data-part="subpage" data-no-swipe="1">
+                    <div class="pd-sub__bar" data-part="subpage-bar">
+                      <button type="button" class="pd-sub__back" data-part="button" onClick={closeSubPage} aria-label={t('Back')}>
+                        <span class="pd-sub__back-ic"><Icon name="arrow-left" size={16} /></span>
+                        <span class="pd-sub__back-lb">{t('Back')}</span>
+                      </button>
+                      <span class="pd-sub__title">{subPage.name || subPage.id}</span>
                     </div>
-                  )
-                })}
+                    <div class="pd-sub__body" ref={subBodyRef}>
+                      {renderGrid(subPage, subBox)}
+                    </div>
+                  </div>
+                ) : null}
               </div>
-              {pages.length > 1 ? (
-                <div class={'pd-dots' + (hideDots ? ' pd-dots--auto' : '') + (dotsVisible(hideDots, dotsUntil, Date.now()) ? '' : ' pd-dots--off')} role="tablist" data-part="page-dots">
-                  {pages.map((p, i) => (
-                    <button key={p.id} type="button" role="tab" aria-label={p.name || p.id} class="pd-dots__b" onClick={() => goTo(i)}>
-                      <span class={'pd-dots__d' + (i === pageIdx ? ' pd-dots__d--on' : '')} />
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </>
+              {showRail && (navRail === 'right' || navRail === 'bottom') ? navRailEl : null}
+            </div>
           )}
           {sheet && sheet.item.entity && sheet.item.entity.id.indexOf('camera.') === 0 ? (
             <CameraView id={sheet.item.entity.id} name={sheet.item.entity.name || (hass && hass.entities[sheet.item.entity.id] && hass.entities[sheet.item.entity.id].name) || sheet.item.entity.id} onClose={() => setSheet(null)} />
@@ -2367,7 +2515,7 @@ export function Deck(props: DeckProps) {
           {gt ? (
             <div class="pd-goto" role="alertdialog" aria-label={t('Change page')}>
               <div class="pd-goto__t">
-                {t('Switching to')} <b>{(pages.find((p) => p.id === gt.req.pageId) || { name: gt.req.pageId }).name || gt.req.pageId}</b> {t('in {0} s', gt.left)}{gt.req.reason ? ' · ' + gt.req.reason : ''}
+                {t('Switching to')} <b>{(allPages.find((p) => p.id === gt.req.pageId) || { name: gt.req.pageId }).name || gt.req.pageId}</b> {t('in {0} s', gt.left)}{gt.req.reason ? ' · ' + gt.req.reason : ''}
               </div>
               <div class="pd-goto__b">
                 <button type="button" class="pd-goto__btn" onClick={() => setGt(null)}>
@@ -2377,9 +2525,9 @@ export function Deck(props: DeckProps) {
                   type="button"
                   class="pd-goto__btn pd-goto__btn--go"
                   onClick={() => {
-                    const i = pages.findIndex((p) => p.id === gt.req.pageId)
+                    const pid = gt.req.pageId
                     setGt(null)
-                    if (i >= 0) goTo(i)
+                    navigateToPage(pid)
                   }}
                 >
                   {t('Go now')}
