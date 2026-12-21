@@ -295,4 +295,6 @@ export const FR: { [en: string]: string } = {
   "Forward 30 seconds": "Avancer de 30 secondes",
   "Back": "Retour",
   "Pages": "Pages",
+  "Subagent": "Sous-agent",
+  "{0} active": "{0} actif(s)",
 }

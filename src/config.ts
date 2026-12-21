@@ -100,7 +100,14 @@ export interface ItemStyle {
 
 export type Item =
   | ({ id: string; kind: "button"; label: string; icon?: string; color?: string; action?: Action } & Size & ItemStyle)
-  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; plugin?: PluginRef; /** On Air tiles only: "Tap turns On Air on or off" ({type:"onair"}) */ action?: Action } & Size & ItemStyle);
+  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; plugin?: PluginRef; /** On Air tiles only: "Tap turns On Air on or off" ({type:"onair"}) */ action?: Action } & Size & ItemStyle);
+
+export type SessionsLayout = "auto" | "list";
+export const SESSIONS_LAYOUTS: SessionsLayout[] = ["auto", "list"];
+export interface SessionsOptions {
+  layout?: SessionsLayout;
+  showSubagents?: boolean;
+}
 
 /**
  * Quota widget looks. auto (default) picks by tile width: ring on small tiles, bars when wide, meter when wide and tall.
@@ -1027,6 +1034,20 @@ function quotaOptions(q: any, where: string): QuotaOptions | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+function sessionsOptions(s: any, where: string): SessionsOptions | undefined {
+  if (s === undefined || s === null) return undefined;
+  if (typeof s !== "object" || Array.isArray(s)) throw new Error(`${where} must be an object`);
+  const out: SessionsOptions = {};
+  if (s.layout !== undefined && s.layout !== null) {
+    if (!SESSIONS_LAYOUTS.includes(s.layout)) throw new Error(`${where}.layout must be one of ${SESSIONS_LAYOUTS.join(", ")}`);
+    out.layout = s.layout;
+  }
+  if (s.showSubagents !== undefined && s.showSubagents !== null) {
+    out.showSubagents = bool(s.showSubagents, `${where}.showSubagents`);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function metricOptions(m: any, widget: string, where: string): MetricOptions | undefined {
   if (m === undefined || m === null) return undefined;
   if (typeof m !== "object" || Array.isArray(m)) throw new Error(`${where} must be an object`);
@@ -1235,6 +1256,7 @@ export function validateLayout(raw: any): Layout {
         const clock = it.widget === "clock" ? clockOptions(it.clock, `${w}.clock`) : undefined;
         const metric = (METRIC_WIDGETS as readonly string[]).includes(it.widget) ? metricOptions(it.metric, it.widget, `${w}.metric`) : undefined;
         const quota = it.widget === "quota" ? quotaOptions(it.quota, `${w}.quota`) : undefined;
+        const sessions = it.widget === "sessions" ? sessionsOptions(it.sessions, `${w}.sessions`) : undefined;
         const weather = it.widget === "weather" ? weatherOptions(it.weather, `${w}.weather`) : undefined;
         const push = it.widget === "value" ? pushOptions(it.push, `${w}.push`) : undefined;
         const media = it.widget === "nowplaying" ? mediaOptions(it.media, `${w}.media`) : undefined;
@@ -1280,7 +1302,7 @@ export function validateLayout(raw: any): Layout {
           action = validateAction(it.action, w);
           if (action.type !== "onair") throw new Error(`${w}.action: an On Air tile can only run an On Air action`);
         }
-        return { id: itemId, kind: "widget", widget: it.widget, color, ...(action ? { action } : {}), ...(plugin ? { plugin } : {}), ...(provider ? { provider } : {}), ...(clock ? { clock } : {}), ...(metric ? { metric } : {}), ...(quota ? { quota } : {}), ...(entity ? { entity } : {}), ...(weather ? { weather } : {}), ...(push ? { push } : {}), ...(media ? { media } : {}), ...size, ...itemStyle(it, w) };
+        return { id: itemId, kind: "widget", widget: it.widget, color, ...(action ? { action } : {}), ...(plugin ? { plugin } : {}), ...(provider ? { provider } : {}), ...(clock ? { clock } : {}), ...(metric ? { metric } : {}), ...(quota ? { quota } : {}), ...(sessions ? { sessions } : {}), ...(entity ? { entity } : {}), ...(weather ? { weather } : {}), ...(push ? { push } : {}), ...(media ? { media } : {}), ...size, ...itemStyle(it, w) };
       }
       if (it.kind === "button") {
         return {

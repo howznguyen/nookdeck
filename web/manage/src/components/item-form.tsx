@@ -36,7 +36,7 @@ import { useSounds } from "@/lib/sounds";
 import { FieldInput } from "@/components/plugins-panel";
 import { pluginSizes, useEnabledPlugins } from "@/lib/plugins";
 import type { PluginField, PluginInfo, PluginRef } from "@/types";
-import { ACTION_TYPES, AI_PROVIDERS, WIDGET_KINDS, METRIC_WIDGETS, type MetricWidget, type EntityOptions, type GeoPlace, type PushOptions, type WeatherOptions, type QuotaOptions, type MacApp, type Action, type ActionType, type AiProvider, type Item, type Page, type WidgetKind } from "@/types";
+import { ACTION_TYPES, AI_PROVIDERS, WIDGET_KINDS, METRIC_WIDGETS, type MetricWidget, type EntityOptions, type GeoPlace, type PushOptions, type WeatherOptions, type QuotaOptions, type SessionsLayout, type SessionsOptions, type MacApp, type Action, type ActionType, type AiProvider, type Item, type Page, type WidgetKind } from "@/types";
 
 export function ItemForm({ item, page, pages, accent, screenshotDefault, onChange, onDuplicate, onDelete, onResize, onWidgetKind, onMoveToPage }: {
   item: Item;
@@ -129,6 +129,7 @@ export function ItemForm({ item, page, pages, accent, screenshotDefault, onChang
             )}
             {item.widget === "entity" && <EntityForm value={item.entity} onChange={(entity) => set({ entity })} />}
             {item.widget === "quota" && <QuotaOptionsForm provider={item.provider ?? "claude"} value={item.quota} onChange={(quota) => set({ quota })} />}
+            {item.widget === "sessions" && <SessionsOptionsForm value={item.sessions} onChange={(sessions) => set({ sessions })} />}
             {item.widget === "quota" && (
               <Field label={t("AI tool")} id="f-provider" hint={t("Which tool's quota this tile shows.")}>
                 <Select id="f-provider" value={item.provider ?? "claude"} onChange={(e) => set({ provider: e.target.value as AiProvider, quota: item.quota ? { ...item.quota, account: undefined } : undefined })}
@@ -206,6 +207,50 @@ export function ItemForm({ item, page, pages, accent, screenshotDefault, onChang
         <Input id="f-id" value={item.id} onChange={(e) => set({ id: e.target.value })} />
       </Field>
     </div>
+  );
+}
+
+function SessionsOptionsForm({ value, onChange }: { value: SessionsOptions | undefined; onChange: (next: SessionsOptions | undefined) => void }) {
+  useLanguage();
+  const o = value ?? {};
+  const layout: SessionsLayout = o.layout ?? "auto";
+  const showSubagents = o.showSubagents !== false;
+  const update = (patch: Partial<SessionsOptions>) => {
+    const next = { ...o, ...patch };
+    const nextLayout: SessionsLayout = next.layout ?? "auto";
+    const out: SessionsOptions = {
+      ...(nextLayout !== "auto" ? { layout: nextLayout } : {}),
+      ...(next.showSubagents === false ? { showSubagents: false } : {}),
+    };
+    onChange(Object.keys(out).length ? out : undefined);
+  };
+  return (
+    <>
+      <Field label={t("Layout")} id="f-ses-layout" hint={t("Auto adapts to tile width. Single column stacks compact rows at any width.")}>
+        <SegmentedControl
+          size="sm"
+          aria-label={t("Layout")}
+          value={layout}
+          onValueChange={(v) => update({ layout: v as SessionsLayout })}
+          options={[
+            { value: "auto", label: t("Auto") },
+            { value: "list", label: t("Single column") },
+          ]}
+        />
+      </Field>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor="f-ses-subagents" className="text-[13px] font-medium">{t("Show subagents")}</label>
+          <Switch
+            id="f-ses-subagents"
+            checked={showSubagents}
+            onCheckedChange={(v) => update({ showSubagents: v })}
+            aria-label={t("Show subagents")}
+          />
+        </div>
+        <p className="text-[12px] text-muted-foreground">{t("Show active subagents and live timers under each session.")}</p>
+      </div>
+    </>
   );
 }
 

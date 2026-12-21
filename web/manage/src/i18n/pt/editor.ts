@@ -282,4 +282,8 @@ export const PT_EDITOR: Record<string, string> = {
   "Sends a Wake-on-LAN packet to wake another computer on the same network.": "Envia um pacote Wake-on-LAN para ligar outro computador na mesma rede.",
   "Broadcast address (optional)": "Endereço de broadcast (opcional)",
   "Leave empty for 255.255.255.255.": "Deixe vazio para usar 255.255.255.255.",
+  "Single column": "Coluna única",
+  "Show subagents": "Mostrar subagentes",
+  "Auto adapts to tile width. Single column stacks compact rows at any width.": "Auto adapta-se à largura do bloco. Coluna única empilha linhas compactas em qualquer largura.",
+  "Show active subagents and live timers under each session.": "Mostra subagentes ativos e contadores ao vivo abaixo de cada sessão.",
 };

@@ -365,3 +365,26 @@ describe("sub-pages and theme.screen.navRail", () => {
     expect(() => validateLayout(makeLayout(p, { navRail: true }))).toThrow("theme.screen.navRail");
   });
 });
+
+describe("sessions options", () => {
+  const page = (sessions: unknown) => ({ version: 1, pages: [{ id: "p", name: "P", columns: 4, rows: 3, items: [{ id: "s", kind: "widget", widget: "sessions", w: 2, h: 3, sessions }] }] });
+
+  test("layout and showSubagents round-trip", () => {
+    expect((validateLayout(page({ layout: "list", showSubagents: false })).pages[0]!.items[0] as any).sessions).toEqual({ layout: "list", showSubagents: false });
+    expect((validateLayout(page({ layout: "auto", showSubagents: true })).pages[0]!.items[0] as any).sessions).toEqual({ layout: "auto", showSubagents: true });
+    expect((validateLayout(page({})).pages[0]!.items[0] as any).sessions).toBeUndefined();
+    expect((validateLayout(page(undefined)).pages[0]!.items[0] as any).sessions).toBeUndefined();
+  });
+
+  test("rejects invalid sessions options", () => {
+    expect(() => validateLayout(page("list"))).toThrow("sessions must be an object");
+    expect(() => validateLayout(page(["list"]))).toThrow("sessions must be an object");
+    expect(() => validateLayout(page({ layout: "grid" }))).toThrow("sessions.layout");
+    expect(() => validateLayout(page({ showSubagents: "yes" }))).toThrow("sessions.showSubagents");
+  });
+
+  test("drops sessions options on non-sessions widgets", () => {
+    const l = validateLayout({ version: 1, pages: [{ id: "p", name: "P", columns: 4, rows: 2, items: [{ id: "c", kind: "widget", widget: "clock", sessions: { layout: "list" } }] }] });
+    expect((l.pages[0]!.items[0] as any).sessions).toBeUndefined();
+  });
+});

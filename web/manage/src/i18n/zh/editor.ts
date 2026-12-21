@@ -282,4 +282,8 @@ export const ZH_EDITOR: Record<string, string> = {
   "Sends a Wake-on-LAN packet to wake another computer on the same network.": "发送 Wake-on-LAN 魔术包，唤醒同一局域网中的另一台电脑。",
   "Broadcast address (optional)": "广播地址（可选）",
   "Leave empty for 255.255.255.255.": "留空则默认使用 255.255.255.255。",
+  "Single column": "单列",
+  "Show subagents": "显示子代理",
+  "Auto adapts to tile width. Single column stacks compact rows at any width.": "自动模式会随磁贴宽度调整。单列模式在任何宽度下都以紧凑单列显示。",
+  "Show active subagents and live timers under each session.": "在每个会话下方显示运行中的子代理和实时计时器。",
 };

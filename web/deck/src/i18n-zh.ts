@@ -271,4 +271,6 @@ export const ZH: { [en: string]: string } = {
   "Forward 30 seconds": "快进 30 秒",
   "Back": "返回",
   "Pages": "页面",
+  "Subagent": "子代理",
+  "{0} active": "{0} 个运行中",
 }

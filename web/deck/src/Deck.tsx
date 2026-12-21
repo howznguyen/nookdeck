@@ -241,7 +241,18 @@ const SAMPLE_AI: AiData = {
     { id: 'antigravity', name: 'Antigravity', windows: [{ id: 'gemini-5h', label: 'Gemini 5 hours', usedPercent: 5, resetsAt: Date.now() + 3 * 3600000 }, { id: 'gemini-weekly', label: 'Gemini weekly', usedPercent: 22, resetsAt: Date.now() + 4 * 86400000 }, { id: '3p-5h', label: '3rd-party 5 hours', usedPercent: 48, resetsAt: Date.now() + 2 * 3600000 }, { id: '3p-weekly', label: '3rd-party weekly', usedPercent: 63, resetsAt: Date.now() + 5 * 86400000 }] },
   ],
   sessions: [
-    { id: 's1', tool: 'claude', project: 'Nookdeck', model: 'Opus 5.5', state: 'working', updatedAt: Date.now() - 20000 },
+    {
+      id: 's1',
+      tool: 'claude',
+      project: 'Nookdeck',
+      model: 'Opus 5.5',
+      state: 'working',
+      updatedAt: Date.now() - 20000,
+      subagents: [
+        { id: 'agent-1', role: 'Explore', model: 'Haiku 4.5', startedAt: Date.now() - 42000, updatedAt: Date.now() - 3000, state: 'working' },
+        { id: 'agent-2', role: 'Worker', model: 'Sonnet 4.5', startedAt: Date.now() - 125000, updatedAt: Date.now() - 6000, state: 'working' },
+      ],
+    },
     { id: 's2', tool: 'codex', project: 'api-server', model: 'gpt-5', state: 'waiting', updatedAt: Date.now() - 4 * 60000 },
     { id: 's3', tool: 'claude', project: 'web-app', model: 'Sonnet 5.5', state: 'idle', updatedAt: Date.now() - 52 * 60000 },
     { id: 's4', tool: 'opencode', project: 'phone-api', model: 'Kimi K2', state: 'working', updatedAt: Date.now() - 45000 },
@@ -699,6 +710,7 @@ export function Tile(props: {
           clock={item.clock}
           metric={item.metric}
           quota={core ? core.quota : item.quota}
+          sessions={item.sessions}
           entity={item.entity}
           weather={core ? core.weather : item.weather}
           entPend={props.entPend}

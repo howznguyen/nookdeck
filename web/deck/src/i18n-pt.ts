@@ -295,4 +295,6 @@ export const PT: { [en: string]: string } = {
   "Forward 30 seconds": "Avançar 30 segundos",
   "Back": "Voltar",
   "Pages": "Páginas",
+  "Subagent": "Subagente",
+  "{0} active": "{0} ativo(s)",
 };

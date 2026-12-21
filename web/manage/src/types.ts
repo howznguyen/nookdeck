@@ -96,6 +96,13 @@ export interface QuotaOptions {
   account?: string;
 }
 
+export type SessionsLayout = "auto" | "list";
+export const SESSIONS_LAYOUTS: SessionsLayout[] = ["auto", "list"];
+export interface SessionsOptions {
+  layout?: SessionsLayout;
+  showSubagents?: boolean;
+}
+
 export interface MacApp {
   name: string;
   bundleId: string;
@@ -269,7 +276,7 @@ export interface ItemStyle {
 
 export type Item =
   | ({ id: string; kind: "button"; label: string; icon?: string; color?: string; action?: Action } & Size & ItemStyle)
-  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; plugin?: PluginRef; action?: Action } & Size & ItemStyle);
+  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; plugin?: PluginRef; action?: Action } & Size & ItemStyle);
 
 export type ThemeOrientation = "landscape" | "portrait" | "auto";
 

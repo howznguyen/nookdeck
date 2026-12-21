@@ -44,6 +44,12 @@ export interface QuotaOptions {
   account?: string
 }
 
+export type SessionsLayout = 'auto' | 'list'
+export interface SessionsOptions {
+  layout?: SessionsLayout
+  showSubagents?: boolean
+}
+
 export type MetricChart = 'sparkline' | 'area' | 'bars' | 'gauge' | 'ring' | 'bar' | 'number' | 'donut'
 export interface MetricOptions {
   chart?: MetricChart
@@ -192,6 +198,7 @@ export type Item = {
   clock?: ClockOptions
   metric?: MetricOptions
   quota?: QuotaOptions
+  sessions?: SessionsOptions
   entity?: EntityOptions
   weather?: WeatherOptions
   push?: PushOptions
@@ -431,6 +438,14 @@ export interface AiProviderInfo {
   error?: string
   updatedAt?: number | string
 }
+export interface AiSubagent {
+  id: string
+  role?: string
+  model?: string
+  startedAt: number
+  updatedAt: number
+  state: 'working' | 'waiting' | 'idle'
+}
 export interface AiSession {
   id: string
   tool: string
@@ -440,6 +455,7 @@ export interface AiSession {
   state: 'working' | 'waiting' | 'idle'
   updatedAt: number | string
   tokens?: number
+  subagents?: AiSubagent[]
 }
 export interface AiData {
   providers: AiProviderInfo[]

@@ -1,6 +1,6 @@
 import { Rings } from './charts'
 import { t } from './i18n'
-import { ERR_ROW_H, compactLabel, quotaFigure, resetRows, showExtras } from './ai-logic'
+import { ERR_ROW_H, compactLabel, fitSessionRows, formatSubagentElapsed, quotaFigure, resetRows, showExtras, visibleSubagents } from './ai-logic'
 import { BrandIcon, brandOf } from './brand-icons'
 import { Icon } from './icon'
 import { AnimatedNumber } from './knowns'
@@ -8,7 +8,7 @@ import { tint, PAL } from './theme'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Gauge } from './knowns'
 import { SlotSpark } from './charts'
-import type { AiData, AiProviderInfo, AiSession, AiWindow, QuotaOptions } from './types'
+import type { AiData, AiProviderInfo, AiSession, AiWindow, QuotaOptions, SessionsOptions } from './types'
 
 /** Session status pill: look of the status marks in Knowns UI Pro agent-health (blocks/analytics/agent-health.tsx), reduced to a pill that fits small rows. */
 /** quota + sessions widgets (AI coding tools). Sizes come from the tile (tw/th in px). */
@@ -16,6 +16,7 @@ import type { AiData, AiProviderInfo, AiSession, AiWindow, QuotaOptions } from '
 export interface AiWidgetProps {
   ai: AiData | null
   quota?: QuotaOptions
+  sessions?: SessionsOptions
   provider?: string
   tw: number
   th: number
@@ -770,41 +771,75 @@ export function SessionsWidget(props: AiWidgetProps) {
     const t = window.setInterval(() => setTick((n) => n + 1), 1000)
     return () => clearInterval(t)
   }, [])
+  const opts = props.sessions || {}
+  const listMode = opts.layout === 'list'
+  const showSubagents = opts.showSubagents !== false
   const all: AiSession[] = props.ai ? props.ai.sessions.slice() : []
   const waitingSet: { [k: string]: boolean } = {}
   props.waitingProjects.forEach((p) => (waitingSet[p] = true))
   const list = all
     .map((s) => (waitingSet[s.project] ? Object.assign({}, s, { state: 'waiting' as const }) : s))
     .sort((a, b) => (toMs(b.updatedAt) || 0) - (toMs(a.updatedAt) || 0))
-  const pad = props.tw >= 170 ? 14 : 8
+  const pad = listMode ? (props.tw >= 170 ? 12 : 8) : (props.tw >= 170 ? 14 : 8)
   const compact = props.tw < 150
-  const rowH = compact ? 34 : 50
-  const head = props.showLabel ? 24 : 0
-  const n = Math.max(1, Math.floor((props.th - pad * 2 - head) / (rowH + 6)))
+  const baseRowH = listMode ? (compact ? 30 : 38) : (compact ? 34 : 50)
+  const subRowH = listMode ? 22 : 24
+  const rowGap = listMode ? 0 : 6
+  const head = props.showLabel ? 22 : 0
+  const availH = Math.max(baseRowH, props.th - pad * 2 - head)
+  const shown = fitSessionRows(list, availH, baseRowH, subRowH, rowGap, showSubagents)
+  const maxSubs = compact ? 1 : props.tw >= 280 ? 3 : 2
   const tc = props.textColor || undefined
   const now = Date.now()
   return (
-    <div class="pd-sessions" style={{ padding: pad + 'px', color: tc }}>
+    <div class={'pd-sessions' + (listMode ? ' pd-sessions--list' : '')} style={{ padding: pad + 'px', color: tc }}>
       {props.showLabel ? <div class="pd-ml" data-part="tile-label" style={{ fontSize: '10px', color: props.color || 'var(--pd-muted)' }}>{t('AI sessions').toUpperCase()}</div> : null}
       {list.length === 0 ? <div class="pd-sessions__none">{t('No sessions')}</div> : null}
-      {list.slice(0, n).map((s) => {
+      {shown.map((s) => {
         const since = Math.max(0, Math.floor((now - (toMs(s.updatedAt) || now)) / 1000))
         const live = s.state !== 'idle' && since < 86400
+        const subVis = showSubagents ? visibleSubagents(s.subagents, maxSubs) : { items: [], activeCount: 0, overflow: 0 }
+        const hasSubs = subVis.items.length > 0
+        const subLine = [PROVIDER_NAME[s.tool] || s.tool, s.model].filter(Boolean).join(' · ')
         return (
-          <div class={'pd-ses pd-ses--' + s.state} key={s.id} style={{ height: rowH + 'px' }}>
-            <i class={'pd-sdot pd-sdot--' + s.state} />
-            <div class="pd-ses__m">
-              <div class="pd-ses__t">
-                <BrandIcon brand={brandOf(s.tool, true)} size={compact ? 13 : 16} mono={!!props.textColor} class="pd-ses__i" />
-                <b>{s.project}</b>
+          <div class={'pd-ses pd-ses--' + s.state + (hasSubs ? ' pd-ses--subs' : '')} key={s.id} style={{ minHeight: baseRowH + 'px' }}>
+            <div class="pd-ses__row" style={{ minHeight: baseRowH + 'px' }}>
+              <i class={'pd-sdot pd-sdot--' + s.state} />
+              <div class="pd-ses__m">
+                <div class="pd-ses__t">
+                  <BrandIcon brand={brandOf(s.tool, true)} size={compact ? 13 : listMode ? 14 : 16} mono={!!props.textColor} class="pd-ses__i" />
+                  <b>{s.project}</b>
+                  {listMode && !compact && props.tw >= 220 && subLine ? <span class="pd-ses__meta">{subLine}</span> : null}
+                </div>
+                {!listMode && !compact ? <div class="pd-ses__s">{subLine}</div> : null}
+                {listMode && !compact && props.tw < 220 && subLine ? <div class="pd-ses__s">{subLine}</div> : null}
+                {compact ? <div class="pd-ses__s">{live ? <AnimatedNumber value={since} format={elapsed} /> : agoText(s.updatedAt, true)}</div> : null}
               </div>
-              {!compact ? <div class="pd-ses__s">{[PROVIDER_NAME[s.tool] || s.tool, s.model].filter(Boolean).join(' · ')}</div> : null}
-              {compact ? <div class="pd-ses__s">{live ? <AnimatedNumber value={since} format={elapsed} /> : agoText(s.updatedAt, true)}</div> : null}
+              <div class="pd-ses__r">
+                {(!compact && props.tw >= 230) ? <span class={'pd-stat pd-stat--' + s.state}>{t(STATE_TEXT[s.state])}</span> : null}
+                {!compact ? <span class="pd-ses__clock">{live ? <AnimatedNumber value={since} format={elapsed} /> : agoText(s.updatedAt, true)}</span> : null}
+              </div>
             </div>
-            <div class="pd-ses__r">
-              {(!compact && props.tw >= 230) ? <span class={'pd-stat pd-stat--' + s.state}>{t(STATE_TEXT[s.state])}</span> : null}
-              {!compact ? <span class="pd-ses__clock">{live ? <AnimatedNumber value={since} format={elapsed} /> : agoText(s.updatedAt, true)}</span> : null}
-            </div>
+            {hasSubs ? (
+              <div class="pd-subs">
+                {subVis.activeCount > 0 && (compact || subVis.overflow > 0) ? (
+                  <span class="pd-sub__cnt">{t('{0} active', subVis.activeCount)}</span>
+                ) : null}
+                {subVis.items.map((sub) => {
+                  const subLive = sub.state !== 'idle'
+                  const subSec = Math.max(0, Math.floor((now - (sub.startedAt || sub.updatedAt || now)) / 1000))
+                  return (
+                    <span class={'pd-sub pd-sub--' + sub.state} key={sub.id}>
+                      <i class={'pd-sub__dot pd-sub__dot--' + sub.state} />
+                      <span class="pd-sub__role">{sub.role ? sub.role : t('Subagent')}</span>
+                      <span class="pd-sub__sep">·</span>
+                      <span class="pd-sub__time">{subLive ? formatSubagentElapsed(subSec) : agoText(sub.updatedAt, true)}</span>
+                    </span>
+                  )
+                })}
+                {subVis.overflow > 0 ? <span class="pd-sub__more">{'+' + subVis.overflow}</span> : null}
+              </div>
+            ) : null}
           </div>
         )
       })}

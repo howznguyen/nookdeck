@@ -287,4 +287,6 @@ export const VI: { [en: string]: string } = {
   "Forward 30 seconds": "Tua tới 30 giây",
   "Back": "Quay lại",
   "Pages": "Trang",
+  "Subagent": "Tác nhân con",
+  "{0} active": "{0} đang chạy",
 }

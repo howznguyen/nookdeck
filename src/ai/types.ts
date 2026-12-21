@@ -55,6 +55,15 @@ export interface QuotaAccount {
 
 export type SessionState = "working" | "waiting" | "idle";
 
+export interface AiSubagent {
+  id: string;
+  role?: string;
+  model?: string;
+  startedAt: number;
+  updatedAt: number;
+  state: SessionState;
+}
+
 export interface AiSession {
   id: string;
   tool: SessionTool;
@@ -74,6 +83,8 @@ export interface AiSession {
   running?: true;
   /** Money spent, when the tool records it (OpenCode). */
   cost?: number;
+  /** Active or recent subagents spawned by this session (metadata only, never prompt/response text). */
+  subagents?: AiSubagent[];
 }
 
 export interface AiSnapshot {

@@ -282,4 +282,8 @@ export const VI_EDITOR: Record<string, string> = {
   "Sends a Wake-on-LAN packet to wake another computer on the same network.": "Gửi gói Wake-on-LAN để bật máy tính khác trong cùng mạng nội bộ.",
   "Broadcast address (optional)": "Địa chỉ broadcast (tuỳ chọn)",
   "Leave empty for 255.255.255.255.": "Để trống để dùng 255.255.255.255.",
+  "Single column": "Một cột",
+  "Show subagents": "Hiện tác nhân con",
+  "Auto adapts to tile width. Single column stacks compact rows at any width.": "Tự động điều chỉnh theo độ rộng ô. Một cột xếp các dòng gọn gàng ở mọi kích thước.",
+  "Show active subagents and live timers under each session.": "Hiện các tác nhân con đang chạy và bộ đếm thời gian ngay dưới mỗi phiên.",
 };
