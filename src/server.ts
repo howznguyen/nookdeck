@@ -1888,7 +1888,11 @@ export async function startServer(opts: StartOptions = {}) {
       perMessageDeflate: false,
       async open(ws) {
         if (!ws.data.deviceId) {
-          ws.close(4401, "invalid token");
+          // Send an explicit auth-error frame and defer ws.close(4401) past the 101 flush:
+          // on Linux, closing synchronously in open() coalesces 101 + Close + FIN into one TCP packet,
+          // which iOS 15 NSURLSessionWebSocketTask reports as 1006 instead of 4401 (trapping the phone off the PIN screen).
+          send(ws, { type: "auth-error", code: 4401 });
+          setTimeout(() => { try { ws.close(4401, "invalid token"); } catch {} }, 50);
           return;
         }
         try {
@@ -1929,6 +1933,7 @@ export async function startServer(opts: StartOptions = {}) {
         }
       },
       async message(ws, raw) {
+        if (!ws.data.deviceId) return;
         let msg: any;
         try { msg = JSON.parse(String(raw)); } catch { return; }
         if (msg?.type === "ping") return send(ws, { type: "pong" });

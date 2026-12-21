@@ -148,9 +148,14 @@ describe("http", () => {
 });
 
 describe("websocket", () => {
-  test("invalid token closes 4401", async () => {
+  test("invalid token sends auth-error, ignores messages, and closes 4401", async () => {
+    const before = ran.length;
     const c = connect("bad");
+    const err = await c.next((m) => m.type === "auth-error");
+    expect(err).toEqual({ type: "auth-error", code: 4401 });
+    c.ws.send(JSON.stringify({ type: "press", reqId: 99, pageId: "home", itemId: "b-web" }));
     expect(await c.closed).toBe(4401);
+    expect(ran.length).toBe(before);
   });
 
   test("hello, layout, ping, press", async () => {

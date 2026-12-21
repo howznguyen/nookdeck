@@ -208,6 +208,7 @@ export class DeckClient {
   private token: string | null = store.get(K_TOKEN)
   private ws: WebSocket | null = null
   private retry = 0
+  private authDrops = 0
   private retryTimer = 0
   private pingTimer = 0
   private pending: { [id: string]: Pending } = {}
@@ -288,8 +289,11 @@ export class DeckClient {
     }
     this.ws = ws
     this.partAssets = {}
+    let opened = false
+    let gotMsg = false
     this.set({ status: 'connecting' })
     ws.onopen = () => {
+      opened = true
       this.retry = 0
       this.set({ status: 'online', closeCode: undefined })
       clearInterval(this.pingTimer)
@@ -300,6 +304,8 @@ export class DeckClient {
       if (this.viewport) this.send({ type: 'viewport', w: this.viewport.w, h: this.viewport.h })
     }
     ws.onmessage = (ev) => {
+      gotMsg = true
+      this.authDrops = 0
       let msg: any
       try {
         msg = JSON.parse(ev.data)
@@ -317,9 +323,22 @@ export class DeckClient {
       if (this.state.questions && this.state.questions.length) this.set({ questions: [] })
       if (ev.code !== this.state.closeCode) this.set({ closeCode: ev.code })
       if (ev.code === 4401) {
+        this.authDrops = 0
         // had a token: it was revoked (say so); had none: the cookie did not authenticate, just ask for the PIN
         this.unpair(this.token ? t('This device is no longer paired. Enter the PIN again.') : '')
         return
+      }
+      // iOS 15 NSURLSessionWebSocketTask can report an immediate Linux 4401 close as 1006:
+      // if 101 succeeded and closed with 1006 before any message arrived while unpaired, show the PIN screen instead of looping.
+      if (ev.code === 1006 && opened && !gotMsg && !this.token && !this.state.layout) {
+        this.authDrops++
+        if (this.authDrops >= 2) {
+          this.authDrops = 0
+          this.unpair('')
+          return
+        }
+      } else {
+        this.authDrops = 0
       }
       this.set({ status: 'offline' })
       this.scheduleReconnect()
@@ -521,6 +540,9 @@ export class DeckClient {
         }
         break
       }
+      case 'auth-error':
+        this.unpair(this.token ? t('This device is no longer paired. Enter the PIN again.') : '')
+        break
       case 'pair-revoked':
         this.unpair(t('This device was removed from the computer. Pair it again.'))
         break
