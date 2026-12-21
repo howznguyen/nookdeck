@@ -111,3 +111,32 @@ test("gpuFromHelper turns the helper reply into GPU input, undefined without cou
   expect(gpuFromHelper({ engines: [] })).toEqual({ util: 0 });
   expect(gpuFromHelper({ engines: [`pid_1_${L1}_phys_0_eng_0_engtype_3D`, 7] })).toEqual({ util: 7 }); // a one-sample list flattened by PowerShell 5.1
 });
+
+test("startStats skips GPU polling while gpu() returns false and starts when it turns true", async () => {
+  let gpuWanted = false;
+  let gpuReads = 0;
+  const seen: Stats[] = [];
+  const stop = startStats((s) => seen.push(s), 40, {
+    gpu: () => gpuWanted,
+    readGpu: async () => { gpuReads++; return { util: 42, name: "Fake GPU" }; },
+  });
+  try {
+    await Bun.sleep(160);
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(gpuReads).toBe(0);
+    expect(seen.every((s) => s.gpu === undefined)).toBe(true);
+
+    gpuWanted = true;
+    await Bun.sleep(160);
+    expect(gpuReads).toBeGreaterThanOrEqual(1);
+    expect(seen.some((s) => s.gpu?.util === 42)).toBe(true);
+
+    gpuWanted = false;
+    const before = gpuReads;
+    await Bun.sleep(120);
+    expect(gpuReads).toBe(before);
+    expect(seen[seen.length - 1]!.gpu).toBeUndefined();
+  } finally {
+    stop();
+  }
+});

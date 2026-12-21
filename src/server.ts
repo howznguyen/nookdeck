@@ -31,7 +31,7 @@ import { Icons, IMG_ID_RE, BUNDLE_ID_RE, UPLOAD_MAX } from "./icons";
 import { QuotaHistory } from "./ai/history";
 import { CATALOG, DECK_BUILD } from "./assets.gen";
 import { NEAR_END_MS, NEAR_END_S, LastMediaStore, MediaTracker, openMediaApp as realOpenMediaApp, parseControl, resumeMedia as realResumeMedia, type MediaApp, type RawMedia } from "./media";
-import type { Stats } from "./stats";
+import type { StartStatsOptions, Stats } from "./stats";
 import type { VolumeChange, VolumeState } from "./actions";
 import { AiHub, QUOTA_SOURCE, realAiSources, type AiProviderId, type AiSources } from "./ai";
 import { ACCOUNT_TOOLS, AccountStore, type AccountTool } from "./ai/accounts";
@@ -93,7 +93,7 @@ export type { Stats };
 
 export interface Deps {
   runAction: (a: Action) => Promise<void>;
-  startStats: (onTick: (s: Stats) => void, intervalMs?: number) => () => void;
+  startStats: (onTick: (s: Stats) => void, intervalMs?: number, opts?: StartStatsOptions) => () => void;
   setVolume: (v: VolumeChange) => Promise<void>;
   /** Fresh volume read, used to push the new value right after a change. */
   readVolume: () => Promise<VolumeState | null>;
@@ -291,7 +291,7 @@ export async function startServer(opts: StartOptions = {}) {
   let layoutAssets: Record<string, any> = await icons.layoutAssets(layout).catch(() => ({}));
   /** The layout and its icons as WebSocket messages (big icon maps go in parts first: see ws-frames.ts). */
   const sendLayout = (ws: ServerWebSocket<WsData>) => { try { for (const f of layoutFrames(layout, layoutAssets)) ws.send(f); } catch {} };
-  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); };
+  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); };
   let catalogGz: Uint8Array | undefined;
   const sounds = opts.sounds ?? new SoundLibrary();
   const player = new SoundPlayer({ spawn: opts.soundSpawn, which: opts.soundWhich, onChange: (ids) => broadcast({ type: "sounds-playing", ids }) });
@@ -577,12 +577,25 @@ export async function startServer(opts: StartOptions = {}) {
     log: (line) => console.log(line),
   }));
 
+  let stopped = false;
   let lastStats: Stats | undefined;
-  const stopStats = deps.startStats((stats) => {
-    lastStats = stats;
-    rules.setCpu(stats.cpu);
-    broadcast({ type: "stats", stats });
-  });
+  let stopStats: (() => void) | undefined;
+  const hasGpuWidget = () => layout.pages.some((p) => p.items.some((i) => i.kind === "widget" && i.widget === "gpu"));
+  const hasCpuRule = () => (layout.rules ?? []).some((r) => r.enabled && r.when.kind === "cpu-above");
+  function syncStatsNeed(): void {
+    const need = !stopped && (sockets.size > 0 || hasCpuRule());
+    if (need && !stopStats) {
+      stopStats = deps.startStats((stats) => {
+        lastStats = stats;
+        rules.setCpu(stats.cpu);
+        broadcast({ type: "stats", stats });
+      }, undefined, { gpu: hasGpuWidget });
+    } else if (!need && stopStats) {
+      stopStats();
+      stopStats = undefined;
+    }
+  }
+  syncStatsNeed();
 
   // ----- media: polled only while at least one socket is connected -----
   const tracker = new MediaTracker({ read: deps.readMedia, artwork: deps.fetchArtwork });
@@ -594,7 +607,6 @@ export async function startServer(opts: StartOptions = {}) {
   let mediaTimer: ReturnType<typeof setTimeout> | undefined;
   let mediaGen = 0;
   let polling = false;
-  let stopped = false;
 
   /** 1.5 s normally; 0.3 s while a playing track has under 15 s left, so the next track shows up at once. */
   function mediaDelay(): number {
@@ -1922,6 +1934,7 @@ export async function startServer(opts: StartOptions = {}) {
         send(ws, onair.snapshot());
         syncOnAirNeed();
         syncFrontAppNeed();
+        syncStatsNeed();
         if (themeOverride) send(ws, { type: "theme-override", mode: themeOverride });
         { const pi = pluginRuntime.snapshot(); if (Object.keys(pi).length) send(ws, { type: "plugin", items: pi }); }
         pluginRuntime.setActive(true);
@@ -2049,6 +2062,7 @@ export async function startServer(opts: StartOptions = {}) {
         sockets.delete(ws);
         syncOnAirNeed();
         syncFrontAppNeed();
+        syncStatsNeed();
         if (unusualClose(code)) {
           console.error(`websocket closed by device ${ws.data.deviceId ?? "?"}: ${code}${reason ? " " + reason : ""}`);
           drops.add({ at: Date.now(), code, reason: String(reason ?? "").slice(0, 120), device: ws.data.deviceId ?? "?" });
@@ -2093,7 +2107,8 @@ export async function startServer(opts: StartOptions = {}) {
       if (aiQuotaTimer) clearInterval(aiQuotaTimer);
       broker.clear();
       questions.clear();
-      stopStats();
+      stopStats?.();
+      stopStats = undefined;
       usbSetup?.stop();
       for (const ws of sockets) ws.close();
       server.stop(true);

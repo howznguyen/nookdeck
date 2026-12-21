@@ -982,3 +982,66 @@ describe("CSRF / DNS-rebinding guard", () => {
     expect(await open({ host: `evil.example:${app.port}` })).toBe("refused");
   });
 });
+
+describe("demand-driven stats and GPU polling", () => {
+  test("startStats runs only while a phone is connected and gpu() tracks whether layout has a GPU widget", async () => {
+    let starts = 0;
+    let stops = 0;
+    let gpuFn: (() => boolean) | undefined;
+    const srv = await startServer({
+      port: 0,
+      pin: "222222",
+      deps: {
+        runAction: async () => {},
+        startStats: (_cb, _ms, opts) => {
+          starts++;
+          gpuFn = opts?.gpu;
+          return () => { stops++; };
+        },
+        setVolume: async () => {},
+        readVolume: async () => null,
+        readMedia: async () => null,
+        fetchArtwork: async () => undefined,
+        topProcesses: async () => [],
+      },
+      aiSources: fakeAi,
+      hostName: async () => "my-mac",
+    });
+    try {
+      const url = `http://localhost:${srv.port}`;
+      // no phone connected and no CPU rule: stats loop does not start
+      expect(starts).toBe(0);
+      expect(stops).toBe(0);
+
+      const { token: tk } = await (await fetch(`${url}/api/pair`, { method: "POST", body: JSON.stringify({ pin: "222222", name: "idle-test" }) })).json() as any;
+      const ws = new WebSocket(`ws://localhost:${srv.port}/ws?token=${tk}`);
+      await new Promise<void>((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error("ws open timeout")), 3000);
+        ws.onmessage = () => { clearTimeout(t); resolve(); };
+      });
+      expect(starts).toBe(1);
+      expect(stops).toBe(0);
+      expect(gpuFn?.()).toBe(false);
+
+      // adding a GPU widget enables GPU polling immediately via gpu()
+      const current = await (await fetch(`${url}/api/layout`)).json() as any;
+      const withGpu = {
+        ...current,
+        pages: current.pages.map((p: any, idx: number) => idx === 0 ? { ...p, items: [...p.items, { id: "g1", kind: "widget", widget: "gpu", w: 2, h: 1 }] } : p),
+      };
+      expect((await fetch(`${url}/api/layout`, { method: "PUT", body: JSON.stringify(withGpu) })).status).toBe(200);
+      expect(gpuFn?.()).toBe(true);
+
+      // restoring layout without GPU disables GPU polling again
+      expect((await fetch(`${url}/api/layout`, { method: "PUT", body: JSON.stringify(current) })).status).toBe(200);
+      expect(gpuFn?.()).toBe(false);
+
+      // closing the last phone stops the stats loop cleanly
+      ws.close();
+      await Bun.sleep(100);
+      expect(stops).toBe(1);
+    } finally {
+      srv.stop();
+    }
+  });
+});

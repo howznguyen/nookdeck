@@ -185,20 +185,12 @@ async function readNet(): Promise<NetCounters | undefined> {
  * value and starts at most one refresh in the background, no more often than GPU_REFRESH_MS.
  */
 const GPU_REFRESH_MS = 2000;
-let gpuLast: GpuStats | undefined;
-let gpuAt = 0;
-let gpuBusy = false;
-function readGpu(): GpuStats | undefined {
-  const now = Date.now();
-  if (!gpuBusy && now - gpuAt >= GPU_REFRESH_MS) {
-    gpuBusy = true;
-    gpuAt = now;
-    Promise.resolve()
-      .then(() => platform.gpu())
-      .then((raw) => { gpuLast = cleanGpu(raw); }, () => { gpuLast = undefined; }) // unsupported or failed: no gpu figure
-      .finally(() => { gpuBusy = false; });
-  }
-  return gpuLast;
+
+export interface StartStatsOptions {
+  /** Only poll GPU stats when this returns true (avoids waking laptop dGPUs via nvidia-smi when no GPU tile is used). */
+  gpu?: () => boolean;
+  /** Override GPU reader (tests). */
+  readGpu?: () => Promise<unknown>;
 }
 
 export function computerName(): string {
@@ -271,7 +263,7 @@ export class LoadEstimator {
 }
 
 /** Emits stats shortly after start, then every `intervalMs`. Returns a stop function. */
-export function startStats(onTick: (s: Stats) => void, intervalMs = 2000): () => void {
+export function startStats(onTick: (s: Stats) => void, intervalMs = 2000, opts: StartStatsOptions = {}): () => void {
   let stopped = false;
   let busy = false;
   let prev = readCpuTimes();
@@ -282,6 +274,29 @@ export function startStats(onTick: (s: Stats) => void, intervalMs = 2000): () =>
   let prevLoadAt = 0;
   const host = computerName();
   let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const wantGpu = opts.gpu ?? (() => true);
+  const fetchGpu = opts.readGpu ?? (() => platform.gpu());
+  let gpuLast: GpuStats | undefined;
+  let gpuAt = 0;
+  let gpuBusy = false;
+  const readGpu = (): GpuStats | undefined => {
+    if (!wantGpu()) {
+      gpuLast = undefined;
+      gpuAt = 0;
+      return undefined;
+    }
+    const now = Date.now();
+    if (!gpuBusy && now - gpuAt >= GPU_REFRESH_MS) {
+      gpuBusy = true;
+      gpuAt = now;
+      Promise.resolve()
+        .then(() => fetchGpu())
+        .then((raw) => { if (!stopped && wantGpu()) gpuLast = cleanGpu(raw); }, () => { gpuLast = undefined; }) // unsupported or failed: no gpu figure
+        .finally(() => { gpuBusy = false; });
+    }
+    return gpuLast;
+  };
 
   const tick = async () => {
     if (stopped || busy) return;
