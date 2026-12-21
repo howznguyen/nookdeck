@@ -54,12 +54,18 @@ export interface MetricOptions {
 
 /** The players a Now playing tile can show; "Music" is Apple Music on macOS. */
 /** widget 'nowplaying': pin the tile to one player. Missing = whichever player is playing. */
+export type MediaArtwork = 'disc' | 'still' | 'square'
+export type MediaArtworkFit = 'cover' | 'contain'
+
 export interface MediaOptions {
   app?: string
   /** disc (default) = round record that spins while playing, still = round without spinning, square = the artwork uncropped */
   artwork?: MediaArtwork
+  /** when artwork is square: cover (default) fills the box, contain shows the whole 16:9 thumbnail uncropped over a soft backdrop */
+  artworkFit?: MediaArtworkFit
+  /** show -10s / +30s skip buttons on larger tiles when track duration is known (default true) */
+  showSkip?: boolean
 }
-export type MediaArtwork = 'disc' | 'still' | 'square'
 
 export interface WeatherOptions {
   source?: 'auto' | 'hass' | 'open-meteo'
@@ -353,7 +359,7 @@ export interface Stats {
   mem?: { cached?: number; swapUsed?: number; swapTotal?: number }
 }
 
-export type MediaCommand = 'playpause' | 'next' | 'previous' | 'resume' | 'open'
+export type MediaCommand = 'playpause' | 'next' | 'previous' | 'resume' | 'open' | 'seek'
 
 export interface Media {
   app?: string

@@ -1560,6 +1560,34 @@
   color: var(--pd-muted);
   box-shadow: none;
 }
+/* 16:9 / wide thumbnail uncropped inside square artwork mode: soft blurred backdrop + crisp contained foreground */
+.pd-npc--contain {
+  position: relative;
+  background-color: rgba(0, 0, 0, 0.35);
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
+.pd-npc__bg {
+  position: absolute;
+  top: -14%;
+  right: -14%;
+  bottom: -14%;
+  left: -14%;
+  background-size: cover;
+  background-position: center;
+  -webkit-filter: blur(14px) brightness(0.45);
+  filter: blur(14px) brightness(0.45);
+  pointer-events: none;
+}
+.pd-npc__fg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
 .pd-npl__over {
   position: absolute;
   top: 0;
@@ -4355,15 +4383,28 @@
 .pd-npl__t:first-child { text-align: left; }
 .pd-npl__t:last-child { text-align: right; }
 .pd-root .pd-npl--tall .pd-npl__tr3 .pd-npl__play { margin: 0 16px; }
-/* the tall layout reads like a player card: no app label crowding the disc */
-.pd-npl--tall .pd-npl__src { display: none; }
+.pd-root .pd-npl__tr--skip .pd-npl__tr3 .pd-npl__play { margin: 0 6px; }
+/* subtle source pill on tall cards when there is room; hidden on xs (3x3) */
+.pd-npl--tall .pd-npl__src {
+  display: inline-block;
+  max-width: 100%;
+  margin-bottom: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.4;
+  background: rgba(139, 139, 148, 0.14);
+}
 /* snug tall (260 to 340 px high, e.g. 3x3): tighter padding and gaps on the same 4 px grid, a one-line title */
 .pd-npl--snug { padding: 12px; }
 .pd-npl--snug .pd-npl__txt { margin-top: 10px; }
+.pd-npl--snug .pd-npl__src { margin-bottom: 2px; padding: 0 6px; font-size: 9.5px; }
 .pd-root .pd-npl--snug .pd-npl__tr3 .pd-npl__play { margin: 0 12px; }
+.pd-root .pd-npl--snug .pd-npl__tr--skip .pd-npl__tr3 .pd-npl__play { margin: 0 4px; }
 .pd-npl--snug .pd-npl__lvc { top: 12px; right: 12px; }
 /* xs tall (220 to 260 px wide, a 3x3 on the S20): the same card shrunk, the speaker in the top right corner, the level bars top left */
 .pd-npl--xs .pd-npl__txt { margin-top: 8px; }
+.pd-npl--xs .pd-npl__src { display: none; }
 .pd-root .pd-npl--xs .pd-npl__tr3 .pd-npl__play { margin: 0 6px; }
 .pd-npl--xs .pd-npl__tr { -webkit-justify-content: center; justify-content: center; }
 .pd-npl--xs .pd-npl__lvc { right: auto; left: 12px; }

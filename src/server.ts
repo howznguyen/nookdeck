@@ -30,7 +30,7 @@ import { LayoutHistory } from "./layout-history";
 import { Icons, IMG_ID_RE, BUNDLE_ID_RE, UPLOAD_MAX } from "./icons";
 import { QuotaHistory } from "./ai/history";
 import { CATALOG, DECK_BUILD } from "./assets.gen";
-import { NEAR_END_MS, NEAR_END_S, LastMediaStore, MediaTracker, openMediaApp as realOpenMediaApp, parseControl, resumeMedia as realResumeMedia, type MediaApp, type RawMedia } from "./media";
+import { NEAR_END_MS, NEAR_END_S, LastMediaStore, MediaTracker, openMediaApp as realOpenMediaApp, parseControl, resumeMedia as realResumeMedia, seekMedia as realSeekMedia, type MediaApp, type RawMedia } from "./media";
 import type { StartStatsOptions, Stats } from "./stats";
 import type { VolumeChange, VolumeState } from "./actions";
 import { AiHub, QUOTA_SOURCE, realAiSources, type AiProviderId, type AiSources } from "./ai";
@@ -103,6 +103,8 @@ export interface Deps {
   resumeMedia: (lastApp?: string) => Promise<void>;
   /** User-initiated: launch/activate a player without playing. */
   openMediaApp: (app: MediaApp) => Promise<void>;
+  /** User-initiated: seek active player by deltaSec seconds. */
+  seekMedia: (deltaSec: number) => Promise<void>;
   topProcesses: (sort: ProcessSort, limit: number) => Promise<ProcessInfo[]>;
 }
 
@@ -234,6 +236,7 @@ export async function startServer(opts: StartOptions = {}) {
     fetchArtwork: opts.deps?.fetchArtwork ?? media!.fetchArtwork,
     resumeMedia: opts.deps?.resumeMedia ?? realResumeMedia,
     openMediaApp: opts.deps?.openMediaApp ?? realOpenMediaApp,
+    seekMedia: opts.deps?.seekMedia ?? realSeekMedia,
     topProcesses: opts.deps?.topProcesses ?? realTopProcesses,
   };
   const toolStates = new ToolStates();
@@ -1963,6 +1966,7 @@ export async function startServer(opts: StartOptions = {}) {
           try {
             if (c.kind === "media" && c.command === "resume") await deps.resumeMedia(lastMedia.last?.app);
             else if (c.kind === "media" && c.command === "open") await deps.openMediaApp(c.app);
+            else if (c.kind === "media" && c.command === "seek") await deps.seekMedia(c.delta);
             else if (c.kind === "media") await deps.runAction({ type: "media", command: c.command });
             else await deps.setVolume("level" in c ? { level: c.level } : { muted: c.muted });
             send(ws, { type: "result", reqId, ok: true });

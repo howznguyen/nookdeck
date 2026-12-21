@@ -16,7 +16,7 @@ import { WeatherTile } from './weather-tile'
 import { StatTile } from './stats-tile'
 import { AnimatedNumber, BAND_COLOR, DeltaPill, Gauge, type Band } from './knowns'
 import { tint, chartColor } from './theme'
-import type { AiData, ClockOptions, MetricOptions, QuotaOptions, EntityOptions, WeatherOptions, PushOptions, WeatherData, PushedValue, Notice, HassEntity, IconAssets, Media, MediaArtwork, MediaCommand, Stats, WidgetKind } from './types'
+import type { AiData, ClockOptions, MetricOptions, QuotaOptions, EntityOptions, WeatherOptions, PushOptions, WeatherData, PushedValue, Notice, HassEntity, IconAssets, Media, MediaArtwork, MediaArtworkFit, MediaCommand, Stats, WidgetKind } from './types'
 
 /** Live widgets: clock, cpu, memory, network, load, uptime, nowplaying. Sizes come from the tile (tw/th in px). */
 
@@ -107,6 +107,10 @@ export interface WidgetProps {
   mediaApp?: string
   /** widget 'nowplaying': how the album art is drawn (item.media.artwork), disc when missing */
   mediaArtwork?: MediaArtwork
+  /** widget 'nowplaying': cover (default) or contain (16:9 uncropped) when artwork is square */
+  mediaArtworkFit?: MediaArtworkFit
+  /** widget 'nowplaying': show -10s / +30s skip buttons on larger tiles when duration is known */
+  mediaShowSkip?: boolean
   wxData?: WeatherData
   pushed?: PushedValue
   plug?: PluginSlot | undefined
@@ -124,7 +128,7 @@ export interface WidgetProps {
   ai: AiData | null
   waitingProjects: string[]
   preview: boolean
-  onMedia: (c: MediaCommand, app?: string) => Promise<unknown> | void
+  onMedia: (c: MediaCommand, arg?: string | number) => Promise<unknown> | void
   onVolume: (v: { level: number } | { muted: boolean }) => Promise<unknown> | void
 }
 
@@ -138,7 +142,7 @@ export function Widget(props: WidgetProps) {
   if (props.kind === 'value' && props.push) return <ValueTile cfg={props.push} val={props.pushed} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} color={props.color} textColor={props.textColor} />
   if (props.kind === 'plugin') return <PluginTile onCard={props.onCard} style={props.plugStyle} entry={props.plug} tw={props.tw} th={props.th} showLabel={props.showLabel} color={props.color} textColor={props.textColor} assets={props.assets} label={props.label} />
   if (props.kind === 'notifications') return <NotificationsTile notes={props.notes || []} tw={props.tw} th={props.th} showLabel={props.showLabel} textColor={props.textColor} />
-  if (props.kind === 'nowplaying') return <NowPlayingTile media={props.media} last={props.last} mediaApp={props.mediaApp} artwork={props.mediaArtwork} stats={props.stats} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} textColor={props.textColor} onMedia={props.onMedia} onVolume={props.onVolume} />
+  if (props.kind === 'nowplaying') return <NowPlayingTile media={props.media} last={props.last} mediaApp={props.mediaApp} artwork={props.mediaArtwork} artworkFit={props.mediaArtworkFit} showSkip={props.mediaShowSkip} stats={props.stats} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} textColor={props.textColor} onMedia={props.onMedia} onVolume={props.onVolume} />
   if (props.kind === 'quota') return <QuotaWidget {...(props as AiWidgetProps)} />
   if (props.kind === 'sessions') return <SessionsWidget {...(props as AiWidgetProps)} />
   return <Metric {...props} />

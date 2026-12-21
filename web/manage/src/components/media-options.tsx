@@ -1,15 +1,17 @@
 import { useId, useState } from "react";
 import { Field, Input } from "@/components/ui/knowns/input";
+import { SegmentedControl } from "@/components/ui/knowns/segmented-control";
 import { Select } from "@/components/ui/knowns/select";
+import { Switch } from "@/components/ui/knowns/switch";
 import { t, useLanguage } from "@/lib/i18n";
-import { MEDIA_APP_SUGGESTIONS, type MediaArtwork, type MediaOptions } from "@/types";
+import { MEDIA_APP_SUGGESTIONS, type MediaArtwork, type MediaArtworkFit, type MediaOptions } from "@/types";
 
 const OTHER = "__other";
 
 /**
  * The Now playing widget's own player: automatic (whichever app is playing) or one pinned app. Any name the agent reports can be
  * pinned (Chrome, VLC, YouTube Music…), so the list is a shortcut and "Other" takes a name typed by hand.
- * Album art: a spinning record (default), the same record standing still, or the square artwork uncropped.
+ * Album art: a spinning record (default), the same record standing still, or the square artwork (filled or 16:9 uncropped).
  */
 export function MediaOptionsForm({ value, onChange }: { value: MediaOptions | undefined; onChange: (next: MediaOptions | undefined) => void }) {
   useLanguage();
@@ -19,12 +21,17 @@ export function MediaOptionsForm({ value, onChange }: { value: MediaOptions | un
   const known = MEDIA_APP_SUGGESTIONS.find((n) => n.toLowerCase() === app.toLowerCase());
   const [other, setOther] = useState(!known && !!app);
   const artwork: MediaArtwork = o.artwork ?? "disc";
+  const artworkFit: MediaArtworkFit = o.artworkFit ?? "cover";
+  const showSkip = o.showSkip !== false;
   // one option changes, the other stays; defaults are left out so an untouched tile keeps no media options at all
   const update = (patch: MediaOptions) => {
     const next = { ...o, ...patch };
+    const nextArtwork: MediaArtwork = next.artwork ?? "disc";
     const out: MediaOptions = {
       ...(next.app ? { app: next.app } : {}),
-      ...(next.artwork && next.artwork !== "disc" ? { artwork: next.artwork } : {}),
+      ...(nextArtwork !== "disc" ? { artwork: nextArtwork } : {}),
+      ...(nextArtwork === "square" && next.artworkFit && next.artworkFit !== "cover" ? { artworkFit: next.artworkFit } : {}),
+      ...(next.showSkip === false ? { showSkip: false } : {}),
     };
     onChange(Object.keys(out).length ? out : undefined);
   };
@@ -76,6 +83,35 @@ export function MediaOptionsForm({ value, onChange }: { value: MediaOptions | un
           ]}
         />
       </Field>
+      {artwork === "square" && (
+        <Field
+          label={t("Cover fit")}
+          id={`${uid}-fit`}
+          hint={artworkFit === "contain" ? t("Shows the full 16:9 thumbnail uncropped over a soft backdrop.") : t("Fills the square frame, cropping wide thumbnails.")}
+        >
+          <SegmentedControl
+            aria-label={t("Cover fit")}
+            value={artworkFit}
+            onValueChange={(v) => update({ artworkFit: v as MediaArtworkFit })}
+            options={[
+              { value: "cover", label: t("Fill") },
+              { value: "contain", label: t("Fit (16:9)") },
+            ]}
+          />
+        </Field>
+      )}
+      <div className="flex flex-col gap-1 pt-1">
+        <div className="flex items-center justify-between gap-3">
+          <label htmlFor={`${uid}-skip`} className="text-[13px]">{t("Skip buttons (-10s / +30s)")}</label>
+          <Switch
+            id={`${uid}-skip`}
+            checked={showSkip}
+            onCheckedChange={(v) => update({ showSkip: v })}
+            aria-label={t("Skip buttons (-10s / +30s)")}
+          />
+        </div>
+        <p className="text-[12px] text-muted-foreground">{t("Show -10s and +30s seek buttons on larger tiles when duration is known.")}</p>
+      </div>
     </div>
   );
 }

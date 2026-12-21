@@ -150,13 +150,16 @@ export interface MetricOptions {
  * App names the Now playing tile's Player picker offers. Any name the reader reports can be pinned (Chrome, VLC, YouTube Music…),
  * so this is a convenience list, not a whitelist.
  */
-export const MEDIA_APP_SUGGESTIONS = ["Spotify", "Music", "Chrome", "Safari", "Firefox", "Edge", "Brave", "Arc", "YouTube Music", "Podcasts", "TV", "VLC", "Media Player"];
+export const MEDIA_APP_SUGGESTIONS = ["Spotify", "Music", "Chrome", "Safari", "Firefox", "Edge", "Brave", "Arc", "Vivaldi", "Opera", "Zen", "YouTube Music", "Podcasts", "TV", "VLC", "Media Player"];
 
 /**
  * Now playing widget looks. `app` pins the tile to one player by the name the reader reports for it ("Spotify", "Chrome", "Music"):
  * only that player's track is shown, and the tile is empty when another app is the one playing (no falling back). Missing = whichever
  * player is playing. The match ignores case (Linux reports "chromium").
  */
+export type MediaArtworkFit = "cover" | "contain";
+export const MEDIA_ARTWORK_FITS: MediaArtworkFit[] = ["cover", "contain"];
+
 export interface MediaOptions {
   app?: string;
   /**
@@ -164,6 +167,13 @@ export interface MediaOptions {
    * square = the artwork as it is (rounded corners, nothing cropped, no spinning).
    */
   artwork?: MediaArtwork;
+  /**
+   * When artwork is "square": cover (default) fills the square frame, contain shows the whole thumbnail (such as 16:9 video art)
+   * uncropped over a soft blurred backdrop.
+   */
+  artworkFit?: MediaArtworkFit;
+  /** Show -10s / +30s quick seek buttons on larger Now Playing tiles when track duration is known. Default true. */
+  showSkip?: boolean;
 }
 export type MediaArtwork = "disc" | "still" | "square";
 export const MEDIA_ARTWORKS: MediaArtwork[] = ["disc", "still", "square"];
@@ -948,6 +958,14 @@ function mediaOptions(v: any, where: string): MediaOptions | undefined {
   if (v.artwork !== undefined && v.artwork !== null) {
     if (!MEDIA_ARTWORKS.includes(v.artwork)) throw new Error(`${where}.artwork must be one of ${MEDIA_ARTWORKS.join(", ")}`);
     if (v.artwork !== "disc") out.artwork = v.artwork;
+  }
+  if (v.artworkFit !== undefined && v.artworkFit !== null) {
+    if (!MEDIA_ARTWORK_FITS.includes(v.artworkFit)) throw new Error(`${where}.artworkFit must be one of ${MEDIA_ARTWORK_FITS.join(", ")}`);
+    if (v.artworkFit !== "cover") out.artworkFit = v.artworkFit;
+  }
+  if (v.showSkip !== undefined && v.showSkip !== null) {
+    const s = bool(v.showSkip, `${where}.showSkip`);
+    if (!s) out.showSkip = false;
   }
   return Object.keys(out).length ? out : undefined;
 }

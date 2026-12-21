@@ -23,6 +23,15 @@ export function friendlyAppName(aumid: string): string {
   if (/spotify/i.test(id)) return "Spotify";
   if (/zunemusic|mediaplayer/i.test(id)) return "Media Player";
   if (/applemusic|itunes/i.test(id)) return "Apple Music";
+  if (/youtube.*music|cinhimbnkkaeohfgghhklpknlkffjgod/i.test(id)) return "YouTube Music";
+  if (/msedge|microsoft\.edge/i.test(id)) return "Edge";
+  if (/chrome|chromium/i.test(id)) return "Chrome";
+  if (/brave/i.test(id)) return "Brave";
+  if (/firefox/i.test(id)) return "Firefox";
+  if (/vivaldi/i.test(id)) return "Vivaldi";
+  if (/opera/i.test(id)) return "Opera";
+  if (/zen(\.exe|$|_)/i.test(id)) return "Zen";
+  if (/\barc(\.exe|$|_)/i.test(id)) return "Arc";
   const tail = id.includes("!") ? id.slice(id.lastIndexOf("!") + 1) : id;
   const base = tail.replace(/\.exe$/i, "").replace(/_[a-z0-9]{13}$/i, "");
   const last = base.split(".").pop() || base;
@@ -246,6 +255,9 @@ export function createWin32(d: Win32Deps = {}): Platform {
       const uri = MEDIA_APP_URI[app];
       if (!uri) throw new Error("unknown media app");
       await run(ps(`Start-Process -FilePath '${uri}'`));
+    },
+    async seekMedia(deltaSec) {
+      try { await helper.call<boolean>("media.seek", { delta: deltaSec }, 5000); } catch { /* session may not support seeking */ }
     },
 
     async netCounters() {

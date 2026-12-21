@@ -23,6 +23,8 @@ export interface Platform {
   fetchArtwork(raw: RawMedia): Promise<string | undefined>;
   resumeMedia(lastApp?: string): Promise<void>;
   openMediaApp(app: MediaApp): Promise<void>;
+  /** Seeks the active media player by `deltaSec` seconds (positive = forward, negative = backward). Safe no-op when unsupported. */
+  seekMedia?(deltaSec: number): Promise<void>;
 
   netCounters(): Promise<NetCounters | undefined>;
   /** Bytes in use when the OS has a better figure than total - free; undefined otherwise. */

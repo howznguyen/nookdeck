@@ -240,6 +240,23 @@ function Cmd-MediaControl($a) {
   $true
 }
 
+function Cmd-MediaSeek($a) {
+  $s = Get-Session
+  if (-not $s) { return $false }
+  $tl = $s.GetTimelineProperties()
+  $pb = $s.GetPlaybackInfo()
+  $pos = $tl.Position.TotalSeconds
+  if ($pb.PlaybackStatus.ToString() -eq 'Playing') {
+    $pos += [Math]::Max(0, ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds)
+  }
+  $target = [Math]::Max(0.0, $pos + [double]$a.delta)
+  $dur = $tl.EndTime.TotalSeconds - $tl.StartTime.TotalSeconds
+  if ($dur -gt 0 -and $target -gt $dur) { $target = $dur }
+  $ticks = [int64][Math]::Round(($tl.StartTime.TotalSeconds + $target) * 10000000)
+  $null = Await ($s.TryChangePlaybackPositionAsync($ticks)) ([bool])
+  $true
+}
+
 function Cmd-VolumeGet {
   if (-not [PD.Audio]::Available()) { return $null }  # no audio device: the agent reports "unknown", never an error
   try { @{ level = [int][Math]::Round([PD.Audio]::GetLevel() * 100); muted = [PD.Audio]::GetMute() } } catch { $null }
@@ -480,6 +497,7 @@ function Handle($req) {
     'media.read' { return Cmd-MediaRead }
     'media.artwork' { return Cmd-MediaArtwork $req }
     'media.control' { return Cmd-MediaControl $req }
+    'media.seek' { return Cmd-MediaSeek $req }
     'volume.get' { return Cmd-VolumeGet }
     'volume.set' { return Cmd-VolumeSet $req }
     'apps.list' { return Cmd-AppsList }

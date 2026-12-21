@@ -526,7 +526,7 @@ export function Tile(props: {
   media: Media | null
   last: Media | null
   assets?: IconAssets
-  onMedia: (c: MediaCommand, app?: string) => Promise<unknown> | void
+  onMedia: (c: MediaCommand, arg?: string | number) => Promise<unknown> | void
   onVolume: (v: { level: number } | { muted: boolean }) => Promise<unknown> | void
   sound?: { at: number; durMs?: number }
   /** On Air / mic / camera state of a button with such an action */
@@ -684,6 +684,8 @@ export function Tile(props: {
           media={props.media}
           mediaApp={item.media && item.media.app ? item.media.app : undefined}
           mediaArtwork={item.media && item.media.artwork ? item.media.artwork : undefined}
+          mediaArtworkFit={item.media && item.media.artworkFit ? item.media.artworkFit : undefined}
+          mediaShowSkip={item.media ? item.media.showSkip : undefined}
           last={props.last}
           tw={props.tw}
           th={props.th}
@@ -1092,9 +1094,9 @@ export function Deck(props: DeckProps) {
     push(hs.load, (st.stats.load && st.stats.load[0]) || 0)
   }
   const hist = preview ? (DEMO.on ? demoHist(demoTick) : SAMPLE_HIST) : histRef.current
-  const onMedia = (c: MediaCommand, app?: string) => {
+  const onMedia = (c: MediaCommand, arg?: string | number) => {
     if (preview) return
-    return client.media(c, app).then((r) => {
+    return client.media(c, arg).then((r) => {
       if (!r.ok) showToast(r.error || t('Action failed'))
     })
   }

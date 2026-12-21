@@ -56,14 +56,19 @@ export interface ClockOptions {
 
 /** The players a Now playing tile can show; "Music" is Apple Music on macOS. */
 /** App names the Player picker offers. Any name the reader reports can be pinned, so this is a convenience list, not a whitelist. */
-export const MEDIA_APP_SUGGESTIONS = ["Spotify", "Music", "Chrome", "Safari", "Firefox", "Edge", "Brave", "Arc", "YouTube Music", "Podcasts", "TV", "VLC", "Media Player"];
+export const MEDIA_APP_SUGGESTIONS = ["Spotify", "Music", "Chrome", "Safari", "Firefox", "Edge", "Brave", "Arc", "Vivaldi", "Opera", "Zen", "YouTube Music", "Podcasts", "TV", "VLC", "Media Player"];
 /** widget 'nowplaying': pin the tile to one player (the name the reader reports, matched ignoring case). Missing = whichever player is playing. */
+export type MediaArtwork = "disc" | "still" | "square";
+export type MediaArtworkFit = "cover" | "contain";
 export interface MediaOptions {
   app?: string;
   /** disc (default) = round record that spins while playing, still = round without spinning, square = the artwork uncropped */
   artwork?: MediaArtwork;
+  /** When artwork is square: cover (default) fills the square frame, contain shows 16:9 thumbnails uncropped over a soft backdrop. */
+  artworkFit?: MediaArtworkFit;
+  /** Show -10s / +30s skip buttons on larger tiles when track duration is known. Default true. */
+  showSkip?: boolean;
 }
-export type MediaArtwork = "disc" | "still" | "square";
 
 export type QuotaChart = "auto" | "bars" | "rings" | "gauge" | "meter" | "number" | "history";
 export const QUOTA_CHARTS: QuotaChart[] = ["auto", "bars", "rings", "gauge", "meter", "number", "history"];

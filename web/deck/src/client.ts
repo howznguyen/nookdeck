@@ -643,8 +643,9 @@ export class DeckClient {
   processes(sort: 'cpu' | 'mem', limit = 30): Promise<{ ok: boolean; error?: string; list: ProcInfo[] }> {
     return this.request({ type: 'processes', sort, limit }).then((r) => ({ ok: r.ok, error: r.error, list: (r.data as ProcInfo[]) || [] }))
   }
-  media(command: MediaCommand, app?: string): Promise<PressResult> {
-    return this.request(app ? { type: 'media', command, app } : { type: 'media', command })
+  media(command: MediaCommand, arg?: string | number): Promise<PressResult> {
+    if (command === 'seek' && typeof arg === 'number') return this.request({ type: 'media', command: 'seek', delta: arg })
+    return this.request(typeof arg === 'string' && arg ? { type: 'media', command, app: arg } : { type: 'media', command })
   }
   volume(v: { level: number } | { muted: boolean }): Promise<PressResult> {
     return this.request(Object.assign({ type: 'volume' }, v))

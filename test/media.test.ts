@@ -39,8 +39,23 @@ describe("parsePlayerctl", () => {
 describe("parseControl", () => {
   test("media", () => {
     expect(parseControl({ type: "media", command: "next" })).toEqual({ kind: "media", command: "next" });
-    expect("error" in parseControl({ type: "media", command: "stop" })).toBe(true);
-    expect("error" in parseControl({ type: "media" })).toBe(true);
+    expect(parseControl({ type: "media", command: "seek", delta: -10 })).toEqual({ kind: "media", command: "seek", delta: -10 });
+    expect(parseControl({ type: "media", command: "seek", delta: 30 })).toEqual({ kind: "media", command: "seek", delta: 30 });
+    expect(parseControl({ type: "media", command: "seek", delta: -300 })).toEqual({ kind: "media", command: "seek", delta: -300 });
+    expect(parseControl({ type: "media", command: "seek", delta: 300 })).toEqual({ kind: "media", command: "seek", delta: 300 });
+    for (const bad of [
+      { command: "stop" },
+      {},
+      { command: "seek" },
+      { command: "seek", delta: 0 },
+      { command: "seek", delta: 301 },
+      { command: "seek", delta: -301 },
+      { command: "seek", delta: "10" },
+      { command: "seek", delta: NaN },
+      { command: "seek", delta: Infinity },
+    ]) {
+      expect("error" in parseControl({ type: "media", ...bad })).toBe(true);
+    }
   });
   test("volume", () => {
     expect(parseControl({ type: "volume", level: 0 })).toEqual({ kind: "volume", level: 0 });

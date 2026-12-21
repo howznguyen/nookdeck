@@ -28,10 +28,13 @@ export const US = "\u001f";
 export const MEDIA_APPS = ["Music", "Spotify"] as const;
 export type MediaApp = (typeof MEDIA_APPS)[number];
 
+export const SEEK_MAX_DELTA = 300;
+
 export type ControlMessage =
   | { kind: "media"; command: "playpause" | "next" | "previous" }
   | { kind: "media"; command: "resume" }
   | { kind: "media"; command: "open"; app: MediaApp }
+  | { kind: "media"; command: "seek"; delta: number }
   | { kind: "volume"; level: number }
   | { kind: "volume"; muted: boolean };
 
@@ -43,6 +46,13 @@ export function parseControl(msg: any): ControlMessage | { error: string } {
     }
     if (msg.command === "open") {
       return MEDIA_APPS.includes(msg.app) ? { kind: "media", command: "open", app: msg.app } : { error: "open needs app Music or Spotify" };
+    }
+    if (msg.command === "seek") {
+      const delta = msg.delta;
+      if (typeof delta !== "number" || !Number.isFinite(delta) || delta === 0 || delta < -SEEK_MAX_DELTA || delta > SEEK_MAX_DELTA) {
+        return { error: `seek delta must be a non-zero number between -${SEEK_MAX_DELTA} and ${SEEK_MAX_DELTA}` };
+      }
+      return { kind: "media", command: "seek", delta };
     }
     return { error: "invalid media command" };
   }
@@ -100,10 +110,16 @@ export function parseMacTrackOutput(output: string): RawMedia | null {
  * names like "Chrome". One name everywhere means a pinned Now playing tile matches on every system.
  */
 const PLAYER_NAMES: [RegExp, string][] = [
-  [/^(google[- ]?)?chrom(e|ium)(\.instance.*)?$/i, "Chrome"],
-  [/^firefox(pwa)?(\.instance.*)?$/i, "Firefox"],
-  [/^brave(\.instance.*)?$/i, "Brave"],
-  [/^(microsoft[- ]?)?(ms)?edge(\.instance.*)?$/i, "Edge"],
+  [/^(google[- ]?)?chrom(e|ium)(-stable|-beta|-dev|-canary)?(\.instance.*)?$/i, "Chrome"],
+  [/^safari(\.instance.*)?$/i, "Safari"],
+  [/^firefox(pwa|-esr|-developer-edition)?(\.instance.*)?$/i, "Firefox"],
+  [/^brave(-browser)?(\.instance.*)?$/i, "Brave"],
+  [/^(microsoft[- ]?)?(ms)?edge(-stable|-beta|-dev)?(\.instance.*)?$/i, "Edge"],
+  [/^arc(\.instance.*)?$/i, "Arc"],
+  [/^vivaldi(-stable|-snapshot)?(\.instance.*)?$/i, "Vivaldi"],
+  [/^opera(-stable|-beta|-developer|-gx)?(\.instance.*)?$/i, "Opera"],
+  [/^zen(-browser)?(\.instance.*)?$/i, "Zen"],
+  [/^(youtube[- ]?music|yt[- ]?music|pear[- ]?desktop|th-ch[- ]?youtube[- ]?music)(\.instance.*)?$/i, "YouTube Music"],
   [/^spotify(\.instance.*)?$/i, "Spotify"],
   [/^(vlc|vlc-plugin)(\.instance.*)?$/i, "VLC"],
   [/^mpv(\.instance.*)?$/i, "mpv"],
@@ -163,6 +179,25 @@ export const MEDIA_BUNDLES: Record<MediaApp, string> = { Music: "com.apple.Music
 /** The read script for one player (run in-process by NSAppleScript, and only when that player already runs, so it never launches an app). */
 export function macReadScript(app: MediaApp): string {
   return [`set US to ASCII character 31`, `set res to ""`, ...appBlock(app), `return res`].join("\n");
+}
+
+/** AppleScript to seek a running Music or Spotify player by `deltaSec` seconds, clamped >= 0. Pure, for tests and macOS seekMedia. */
+export function macSeekScript(app: MediaApp, deltaSec: number): string {
+  const d = Math.round(deltaSec * 100) / 100;
+  if (!Number.isFinite(d) || d === 0) return "";
+  return [
+    `if application "${app}" is running then`,
+    `try`,
+    `tell application "${app}"`,
+    `if (player state as text) is not "stopped" then`,
+    `set p to (player position) + (${d})`,
+    `if p < 0 then set p to 0`,
+    `set player position to p`,
+    `end if`,
+    `end tell`,
+    `end try`,
+    `end if`,
+  ].join("\n");
 }
 
 /** Current media on this OS, or null when nothing is playing/open. Never throws. */
@@ -403,3 +438,6 @@ export const resumeMedia = (lastApp?: string): Promise<void> => platform.resumeM
 
 /** Launches/activates a player without playing. */
 export const openMediaApp = (app: MediaApp): Promise<void> => platform.openMediaApp(app);
+
+/** Seeks the active player by `deltaSec` seconds (positive = forward, negative = backward). Safe no-op when unsupported. */
+export const seekMedia = (deltaSec: number): Promise<void> => (platform.seekMedia ? platform.seekMedia(deltaSec) : Promise.resolve());

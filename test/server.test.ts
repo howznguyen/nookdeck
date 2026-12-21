@@ -435,6 +435,7 @@ describe("media: nothing playing, resume, open", () => {
   let playing: any = { app: "Spotify", title: "Song", artist: "Art", album: "Alb", playing: true, position: 61, duration: 180 };
   const resumed: any[] = [];
   const opened: any[] = [];
+  const seeked: number[] = [];
   const lastFile = join(mkdtempSync(join(tmpdir(), "pd-lastsrv-")), "last-media.json");
   const mk = async () => startServer({
     port: 0, pin: "444444", mediaPollMs: 40, lastMediaFile: lastFile, hookSecret: "k",
@@ -443,6 +444,7 @@ describe("media: nothing playing, resume, open", () => {
       readMedia: async () => playing, fetchArtwork: async () => "data:image/jpeg;base64,AAAA",
       resumeMedia: async (a) => { resumed.push(a); if (a === "boom") throw new Error("cannot play"); },
       openMediaApp: async (a) => { opened.push(a); },
+      seekMedia: async (d) => { seeked.push(d); },
       topProcesses: async () => [],
     },
     aiSources: { claude: async () => q("claude"), codex: async () => q("codex"), antigravity: async () => q("antigravity"), sessions: async () => [] },
@@ -496,6 +498,12 @@ describe("media: nothing playing, resume, open", () => {
     playing = { app: "Spotify", title: "Resumed", artist: "Art", album: "", playing: true, position: 61, duration: 180 };
     await ask({ type: "media", reqId: 3, command: "resume" });
     expect((await c.next((m) => m.type === "media" && m.media?.title === "Resumed")).media.playing).toBe(true);
+    // seek command validates delta, invokes seekMedia, and refreshes media
+    expect((await ask({ type: "media", reqId: 4, command: "seek", delta: -10 })).ok).toBe(true);
+    expect((await ask({ type: "media", reqId: 5, command: "seek", delta: 30 })).ok).toBe(true);
+    expect((await ask({ type: "media", reqId: 6, command: "seek", delta: 0 })).ok).toBe(false);
+    expect((await ask({ type: "media", reqId: 7, command: "seek", delta: 500 })).ok).toBe(false);
+    expect(seeked).toEqual([-10, 30]);
     c.ws.close();
   });
 });

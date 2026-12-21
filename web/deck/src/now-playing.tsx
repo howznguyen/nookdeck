@@ -5,8 +5,8 @@ import { isMac } from './platform'
 import { Icon, iconStroke } from './icon'
 import { reducedMotion } from './knowns'
 import { crossfadeGains, easeOut } from './crossfade'
-import { clampPosition, clampVolume, coverFallback, coverGradient, fitLevels, formatTime, projectPosition, reconcilePosition, resolveLabels, spokenPosition, DEFAULT_LABELS, npVariant, npInlineVol, npCoverSize, npTallCover, npTallSnug, npTallXs, npCompactParts, npSquareCover, npSquareArtist, NP_PLAY_ROW, NP_TR_STEPS_W, NP_VOL_STEPS_W, VOL_HOLD, VOL_REPEAT, stepVolume, npCapsuleBadge, npMiniParts, NP_MINI_PLAY, pinnedMedia, artworkSpins, progressOf, fitTextSize, type NowPlayingLabels } from './now-playing-utils'
-import type { Media, MediaArtwork, MediaCommand, Stats } from './types'
+import { clampPosition, clampVolume, coverFallback, coverGradient, fitLevels, formatTime, projectPosition, reconcilePosition, resolveLabels, spokenPosition, DEFAULT_LABELS, npVariant, npInlineVol, npCoverSize, npTallCover, npTallSnug, npTallXs, npCompactParts, npSquareCover, npSquareArtist, NP_PLAY_ROW, NP_TR_STEPS_W, NP_VOL_STEPS_W, NP_SKIP_VOL_W, npShowSkip, VOL_HOLD, VOL_REPEAT, stepVolume, npCapsuleBadge, npMiniParts, NP_MINI_PLAY, pinnedMedia, artworkSpins, progressOf, fitTextSize, type NowPlayingLabels } from './now-playing-utils'
+import type { Media, MediaArtwork, MediaArtworkFit, MediaCommand, Stats } from './types'
 
 /**
  * Level bars: while playing they move with a decorative CSS equalizer (5 bars, own periods and negative delays, 25%-100% scaleY). The motion is NOT
@@ -144,9 +144,10 @@ interface Track {
  * `artwork` (item.media.artwork): disc (default) = a round record that spins while playing, still = the record without spinning,
  * square = the artwork as it is, uncropped, with the tile's rounded corners.
  */
-function Cover(props: { track: Track | null; size: number; round: number; bare?: boolean; playing?: boolean; artwork?: MediaArtwork }) {
+function Cover(props: { track: Track | null; size: number; round: number; bare?: boolean; playing?: boolean; artwork?: MediaArtwork; artworkFit?: MediaArtworkFit }) {
   const st = { width: props.size + 'px', height: props.size + 'px', borderRadius: props.round + 'px' }
   const disc = !!(props.track && props.track.cover) && props.artwork !== 'square'
+  const contain = !!(props.track && props.track.cover) && props.artwork === 'square' && props.artworkFit === 'contain'
   const cls = 'pd-npc' + (disc ? ' pd-npc--disc' : '') + (disc && props.playing && artworkSpins(props.artwork) && !reducedMotion() ? ' pd-npc--spin' : '')
   if (!props.track) {
     return (
@@ -155,7 +156,18 @@ function Cover(props: { track: Track | null; size: number; round: number; bare?:
       </span>
     )
   }
-  if (props.track.cover) return <span class={cls} style={Object.assign({ backgroundImage: 'url("' + props.track.cover.replace(/"/g, '%22') + '")' }, st)} aria-hidden="true" />
+  if (props.track.cover) {
+    const bg = 'url("' + props.track.cover.replace(/"/g, '%22') + '")'
+    if (contain) {
+      return (
+        <span class="pd-npc pd-npc--contain" style={st} aria-hidden="true">
+          <span class="pd-npc__bg" style={{ backgroundImage: bg }} />
+          <span class="pd-npc__fg" style={{ backgroundImage: bg }} />
+        </span>
+      )
+    }
+    return <span class={cls} style={Object.assign({ backgroundImage: bg }, st)} aria-hidden="true" />
+  }
   const seed = props.track.title + props.track.artist
   return <span class="pd-npc" style={Object.assign({ backgroundColor: coverFallback(seed), backgroundImage: coverGradient(seed) }, st)} aria-hidden="true" />
 }
@@ -219,13 +231,17 @@ export interface NowPlayingTileProps {
   mediaApp?: string
   /** item.media.artwork: disc (default) spins while playing, still = round and still, square = the artwork uncropped */
   artwork?: MediaArtwork
+  /** item.media.artworkFit: cover (default) fills the box, contain keeps 16:9 video thumbnails uncropped inside a soft backdrop */
+  artworkFit?: MediaArtworkFit
+  /** item.media.showSkip: show -10s / +30s quick seek controls on larger tiles when duration is known (default true) */
+  showSkip?: boolean
   stats: Stats | null
   tw: number
   th: number
   scale: number
   showLabel: boolean
   textColor?: string
-  onMedia: (c: MediaCommand, app?: string) => Promise<unknown> | void
+  onMedia: (c: MediaCommand, arg?: string | number) => Promise<unknown> | void
   onVolume: (v: { level: number } | { muted: boolean }) => Promise<unknown> | void
 }
 
@@ -343,6 +359,7 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
   const onPlay = () => run(props.onMedia('playpause'))
   const onNext = () => run(props.onMedia('next'))
   const onPrev = () => run(props.onMedia('previous'))
+  const onSeek = (delta: number) => run(props.onMedia('seek', delta))
 
   // ---- what the tile shows: the playing track, the last played one (resume), or a calm placeholder
   const lastTrack: Track | null = last && (last.title || last.artist) ? { title: last.title || '-', artist: last.artist || '', album: last.album, cover: last.artwork } : null
@@ -387,6 +404,18 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
   const Ghost = (name: string, label: string, fn: () => void, pressed?: boolean) => (
     <button type="button" class="pd-npl__ghost" style={{ width: NP_HIT.ghost + 'px', height: NP_HIT.ghost + 'px' }} aria-label={label} aria-pressed={pressed} disabled={name === 'volume' || name === 'volume-3' ? pending : disabled} onClick={fn}>
       <Icon name={name} size={22} />
+    </button>
+  )
+  const SkipBtn = (delta: -10 | 30, compact?: boolean) => (
+    <button
+      type="button"
+      class="pd-npl__ghost pd-npl__skip"
+      style={{ width: (compact ? 40 : NP_HIT.ghost) + 'px', height: NP_HIT.ghost + 'px' }}
+      aria-label={delta < 0 ? t('Rewind 10 seconds') : t('Forward 30 seconds')}
+      disabled={disabled}
+      onClick={() => onSeek(delta)}
+    >
+      <SkipIcon forward={delta > 0} />
     </button>
   )
   const VolBtn = () => (vol ? Ghost(vol.muted ? 'volume-3' : 'volume', L.volume, () => setPop(!pop), pop) : <span class="pd-npl__sp" />)
@@ -460,24 +489,24 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
     )
   const CoverX = (size: number, round: number) =>
     state !== 'playing' ? (
-      <Cover track={vt} size={size} round={round} artwork={props.artwork} playing={false} />
+      <Cover track={vt} size={size} round={round} artwork={props.artwork} artworkFit={props.artworkFit} playing={false} />
     ) : tr && g ? (
       <span class="pd-npx__cv" style={{ width: size + 'px', height: size + 'px' }}>
         <span class="pd-npx__lay" style={layer(0.35 + 0.65 * g.out, -8 * easeOut(trP), 0.92 + 0.08 * g.out)}>
-          <Cover track={tr.from} size={size} round={round} artwork={props.artwork} playing={playing} />
+          <Cover track={tr.from} size={size} round={round} artwork={props.artwork} artworkFit={props.artworkFit} playing={playing} />
         </span>
         <span class="pd-npx__lay" style={layer(0.2 + 0.8 * g.in, 8 * (1 - easeOut(trP)), 0.92 + 0.08 * g.in)}>
-          <Cover track={track} size={size} round={round} artwork={props.artwork} playing={playing} />
+          <Cover track={track} size={size} round={round} artwork={props.artwork} artworkFit={props.artworkFit} playing={playing} />
         </span>
       </span>
     ) : (
-      <Cover track={track} size={size} round={round} artwork={props.artwork} playing={playing} />
+      <Cover track={track} size={size} round={round} artwork={props.artwork} artworkFit={props.artworkFit} playing={playing} />
     )
 
   const Scrub = () => {
     const pct = shownTotal > 0 ? Math.min(100, (shownAt / shownTotal) * 100) : 0
     return (
-      <div role="progressbar" aria-label={L.position} aria-valuemin={0} aria-valuemax={Math.round(shownTotal)} aria-valuenow={Math.round(shownAt)} aria-valuetext={spokenPosition(shownAt, shownTotal, L.positionText)} class="pd-npl__scrub">
+      <div data-no-swipe="1" role="progressbar" aria-label={L.position} aria-valuemin={0} aria-valuemax={Math.round(shownTotal)} aria-valuenow={Math.round(shownAt)} aria-valuetext={spokenPosition(shownAt, shownTotal, L.positionText)} class="pd-npl__scrub">
         <div class="pd-npl__track">
           <div class="pd-npl__fill pd-npl__fill--prog" style={{ transform: 'scaleX(' + (pct / 100).toFixed(4) + ')', WebkitTransform: 'scaleX(' + (pct / 100).toFixed(4) + ')' }} />
         </div>
@@ -496,7 +525,7 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
     pop && vol ? (
       <>
         <div class="pd-npl__bd" onClick={(e) => { e.stopPropagation(); setPop(false) }} />
-        <div class="pd-npl__pop" role="group" aria-label={L.volume}>
+        <div class="pd-npl__pop" data-no-swipe="1" role="group" aria-label={L.volume}>
           <VolumeRow L={L} level={shownLevel} muted={vol.muted} disabled={pending} onVolume={volChange} onMute={volMute} onTouched={() => undefined} idleClose={() => setPop(false)} />
         </div>
       </>
@@ -638,9 +667,11 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
   }
 
   if (tall) {
-    // square or upright tile, centred: the disc with its artwork glowing behind it, the title and artist, the time on both sides of the bar, then the transport
+    // square or upright tile, centred: the disc with its artwork, source badge, title and artist, the time on both sides of the bar, then the transport
     const cs = npTallCover(tw, th)
     const VOLW = tw - (snug ? 24 : 32)
+    const hasVolBtn = !inlineVol && !!vol
+    const skip = state === 'playing' && npShowSkip({ variant: 'tall', rowW: VOLW, hasVolBtn: hasVolBtn, duration: total, showSkip: props.showSkip, xs: xs })
     return (
       <div class={'pd-npl pd-npl--tall' + (snug ? ' pd-npl--snug' : '') + (xs ? ' pd-npl--xs' : '') + idle} style={{ color: tc }} aria-busy={pending || undefined}>
         {levelsOn ? <span class="pd-npl__lvc"><Levels playing={playing} /></span> : null}
@@ -662,6 +693,27 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
               {Ghost('player-skip-forward', L.next, onNext)}
             </div>
           </div>
+        ) : skip && inlineVol ? (
+          <div class="pd-npl__tr pd-npl__tr--skip">
+            <div class="pd-npl__tr3">
+              {Ghost('player-skip-back', L.previous, onPrev)}
+              {SkipBtn(-10, snug)}
+              {PlayBtn(snug ? NP_HIT.playRow : NP_HIT.play)}
+              {SkipBtn(30, snug)}
+              {Ghost('player-skip-forward', L.next, onNext)}
+            </div>
+          </div>
+        ) : skip ? (
+          <div class="pd-npl__tr pd-npl__tr--sb pd-npl__tr--skip">
+            <div class="pd-npl__tr3">
+              {Ghost('player-skip-back', L.previous, onPrev)}
+              {SkipBtn(-10, true)}
+              {PlayBtn(NP_HIT.playRow)}
+              {SkipBtn(30, true)}
+              {Ghost('player-skip-forward', L.next, onNext)}
+            </div>
+            {VOLW >= NP_SKIP_VOL_W + 44 ? VolEnd(VOLW) : VolBtn()}
+          </div>
         ) : (
           <div class="pd-npl__tr pd-npl__tr--sb">
             <span class="pd-npl__sp" />
@@ -682,6 +734,8 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
   // large (4x2 and up): cover on the left, controls on the right
   const cs = npCoverSize(tw, th)
   const VOLW = tw - 32 - 14 - cs
+  const hasLargeVolBtn = !inlineVol && !!vol
+  const largeSkip = state === 'playing' && npShowSkip({ variant: 'large', rowW: VOLW, hasVolBtn: hasLargeVolBtn, duration: total, showSkip: props.showSkip })
   return (
     <div class={'pd-npl pd-npl--large' + idle} style={{ color: tc }} aria-busy={pending || undefined}>
       {CoverX(cs, 12)}
@@ -694,18 +748,67 @@ export function NowPlayingTile(props: NowPlayingTileProps) {
           {Scrub()}
           {Times()}
         </div>
-        <div class="pd-npl__tr pd-npl__tr--sb">
-          <div class="pd-npl__tr3">
-            {Ghost('player-skip-back', L.previous, onPrev)}
-            {PlayBtn(NP_HIT.play)}
-            {Ghost('player-skip-forward', L.next, onNext)}
+        {largeSkip && inlineVol ? (
+          <div class="pd-npl__tr pd-npl__tr--skip">
+            <div class="pd-npl__tr3">
+              {Ghost('player-skip-back', L.previous, onPrev)}
+              {SkipBtn(-10, true)}
+              {PlayBtn(NP_HIT.playRow)}
+              {SkipBtn(30, true)}
+              {Ghost('player-skip-forward', L.next, onNext)}
+            </div>
           </div>
-          {inlineVol ? VolBtn() : VolEnd(VOLW)}
-        </div>
+        ) : largeSkip ? (
+          <div class="pd-npl__tr pd-npl__tr--sb pd-npl__tr--skip">
+            <div class="pd-npl__tr3">
+              {Ghost('player-skip-back', L.previous, onPrev)}
+              {SkipBtn(-10, true)}
+              {PlayBtn(NP_HIT.playRow)}
+              {SkipBtn(30, true)}
+              {Ghost('player-skip-forward', L.next, onNext)}
+            </div>
+            {VOLW >= NP_SKIP_VOL_W + 44 ? VolEnd(VOLW) : VolBtn()}
+          </div>
+        ) : (
+          <div class="pd-npl__tr pd-npl__tr--sb">
+            <div class="pd-npl__tr3">
+              {Ghost('player-skip-back', L.previous, onPrev)}
+              {PlayBtn(NP_HIT.play)}
+              {Ghost('player-skip-forward', L.next, onNext)}
+            </div>
+            {inlineVol ? VolBtn() : VolEnd(VOLW)}
+          </div>
+        )}
         {inlineVol && vol ? <VolumeRow L={L} level={shownLevel} muted={vol.muted} disabled={pending} onVolume={volChange} onMute={volMute} onStep={onStep} steps={VOLW >= NP_VOL_STEPS_W} /> : null}
       </div>
       {Popover()}
     </div>
+  )
+}
+
+/** Tabler rewind-backward-10 / rewind-forward-30 glyphs with the current theme stroke. */
+function SkipIcon(props: { forward: boolean }) {
+  const w = iconStroke()
+  return (
+    <span class="pd-svg" style={{ width: '21px', height: '21px' }} aria-hidden="true">
+      <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={w} stroke-linecap="round" stroke-linejoin="round">
+        {props.forward ? (
+          <>
+            <path d="M5.007 16.478a6 6 0 0 1 3.993 -10.478h11" />
+            <path d="M15 15.5v3a1.5 1.5 0 0 0 3 0v-3a1.5 1.5 0 0 0 -3 0" />
+            <path d="M17 9l3 -3l-3 -3" />
+            <path d="M9 14h1.5a1.5 1.5 0 0 1 0 3h-.5h.5a1.5 1.5 0 0 1 0 3h-1.5" />
+          </>
+        ) : (
+          <>
+            <path d="M7 9l-3 -3l3 -3" />
+            <path d="M15.997 17.918a6.002 6.002 0 0 0 -.997 -11.918h-11" />
+            <path d="M6 14v6" />
+            <path d="M9 15.5v3a1.5 1.5 0 0 0 3 0v-3a1.5 1.5 0 0 0 -3 0" />
+          </>
+        )}
+      </svg>
+    </span>
   )
 }
 
@@ -896,12 +999,12 @@ function VolumeRow(props: { L: NowPlayingLabels; level: number; muted: boolean; 
     props.onVolume(clampVolume(v + (k === 'ArrowLeft' || k === 'ArrowDown' ? -5 : 5)))
   }
   return (
-    <div class="pd-npl__vol" onClick={(e) => e.stopPropagation()}>
+    <div class="pd-npl__vol" data-no-swipe="1" onClick={(e) => e.stopPropagation()}>
       <button type="button" class="pd-npl__ghost" style={{ width: NP_HIT.ghost + 'px', height: NP_HIT.ghost + 'px' }} aria-label={props.muted ? props.L.unmute : props.L.mute} aria-pressed={props.muted} disabled={props.disabled} onClick={props.onMute}>
         <Icon name={props.muted ? 'volume-3' : 'volume'} size={22} />
       </button>
       {props.steps && props.onStep ? <StepBtn dir={-1} icon="minus" label={t('Volume down')} onStep={props.onStep} /> : null}
-      <div class="pd-npl__sl" ref={ref} role="slider" tabIndex={0} aria-label={props.L.volume} aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-valuetext={props.L.volumeText(v)} aria-disabled={props.disabled} onKeyDown={key as any}>
+      <div class="pd-npl__sl" data-no-swipe="1" ref={ref} role="slider" tabIndex={0} aria-label={props.L.volume} aria-valuemin={0} aria-valuemax={100} aria-valuenow={v} aria-valuetext={props.L.volumeText(v)} aria-disabled={props.disabled} onKeyDown={key as any}>
         <div class="pd-npl__track pd-npl__track--v">
           <div class="pd-npl__fill pd-npl__fill--acc" style={{ width: v + '%' }} />
         </div>

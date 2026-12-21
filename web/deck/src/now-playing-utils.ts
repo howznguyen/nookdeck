@@ -304,3 +304,15 @@ export function pinnedMedia<T extends { app?: string }>(m: T | null | undefined,
 export function artworkSpins(artwork?: string): boolean {
   return !artwork || artwork === 'disc'
 }
+
+/** Row widths (px) needed to fit -10s / +30s skip buttons beside prev/play/next without crowding. */
+export const NP_SKIP_W = 228
+export const NP_SKIP_VOL_W = 272
+
+/** True when a Now Playing tile has space and a finite track duration to display -10s / +30s seek skip controls. */
+export function npShowSkip(opts: { variant: NpVariant; rowW: number; hasVolBtn: boolean; duration: number; showSkip?: boolean; xs?: boolean }): boolean {
+  if (opts.showSkip === false || !(opts.duration > 0)) return false
+  if (opts.variant !== 'tall' && opts.variant !== 'large') return false
+  if (opts.xs) return false
+  return opts.rowW >= (opts.hasVolBtn ? NP_SKIP_VOL_W : NP_SKIP_W)
+}

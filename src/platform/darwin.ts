@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCommand } from "../actions";
-import { MEDIA_BUNDLES, macReadScript, parseMacTrackOutput, resumeScript, MEDIA_APPS, type MediaApp, type RawMedia } from "../media";
+import { MEDIA_BUNDLES, macReadScript, macSeekScript, parseMacTrackOutput, resumeScript, MEDIA_APPS, type MediaApp, type RawMedia } from "../media";
 import { hotkeyPlan, typePlan, type MediaKey } from "./mac-keys";
 import { MAC_LAUNCH_TIMEOUT_MS, MAC_READ_TIMEOUT_MS, macNative } from "./mac-client";
 import { NowPlayingStream, extractAdapter, type AdapterFiles } from "./mac-remote";
@@ -199,6 +199,22 @@ export function createDarwin(): Platform {
     async openMediaApp(app) {
       if (!(MEDIA_APPS as readonly string[]).includes(app)) throw new Error(t("Opening the music app is not supported on this operating system"));
       await runCapture(["open", "-b", MEDIA_BUNDLES[app]], 15000);
+    },
+    async seekMedia(deltaSec) {
+      const r = await runningApps();
+      let target: MediaApp | null = null;
+      if (r.Spotify && r.Music) {
+        const active = await readPlayers().catch(() => null);
+        target = active?.app === "Music" ? "Music" : active?.app === "Spotify" ? "Spotify" : "Spotify";
+      } else if (r.Spotify) {
+        target = "Spotify";
+      } else if (r.Music) {
+        target = "Music";
+      }
+      if (!target) return;
+      const source = macSeekScript(target, deltaSec);
+      if (!source) return;
+      await mac().call("script", { requires: MEDIA_BUNDLES[target], source }, MAC_READ_TIMEOUT_MS).catch(() => {});
     },
 
     async netCounters() {

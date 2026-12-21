@@ -21,6 +21,12 @@ import { createLinuxDrmGpuReader, type DrmFs } from "./linux-gpu";
 const LINUX_FORMAT = ["{{playerName}}", "{{status}}", "{{title}}", "{{artist}}", "{{album}}", "{{position}}", "{{mpris:length}}", "{{mpris:artUrl}}"].join(US);
 const ART_MAX_BYTES = 1024 * 1024;
 
+/** Builds the `playerctl position` seek argv (e.g. ["playerctl", "position", "30+"] or ["playerctl", "position", "10-"]). */
+export function linuxSeekCommand(deltaSec: number): string[] {
+  const abs = Math.round(Math.abs(deltaSec) * 100) / 100;
+  return ["playerctl", "position", `${abs}${deltaSec >= 0 ? "+" : "-"}`];
+}
+
 async function readLinux(): Promise<RawMedia | null> {
   if (!Bun.which("playerctl")) return null;
   try {
@@ -146,6 +152,10 @@ export function createLinux(
       throw new Error(t("Playing music is not supported on this operating system"));
     },
     async openMediaApp() { throw new Error(t("Opening the music app is not supported on this operating system")); },
+    async seekMedia(deltaSec) {
+      if (!which("playerctl") || !Number.isFinite(deltaSec) || deltaSec === 0) return;
+      try { await run(linuxSeekCommand(deltaSec), 3000); } catch { /* player may not support seeking */ }
+    },
 
     async netCounters() {
       try { return parseProcNetDev(await readText("/proc/net/dev")); } catch { return undefined; }
