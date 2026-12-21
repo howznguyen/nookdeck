@@ -403,7 +403,7 @@ export interface DeviceInfo {
   /** When the pairing lapses if the device is not used (ISO string or epoch ms). */
   expiresAt?: string | number;
   online?: boolean;
-  /** The phone's screen in CSS px, as its deck reported it (online phones only). */
+  /** The phone's last reported screen size in CSS px (kept for offline paired phones too). */
   viewport?: { w: number; h: number };
 }
 

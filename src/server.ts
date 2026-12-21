@@ -1133,10 +1133,13 @@ export async function startServer(opts: StartOptions = {}) {
         if (denied) return denied;
         const devices = await loadDevices();
         const online = new Set([...sockets].map((s) => s.data.deviceId));
-        // the screen size each online phone reported last (a phone with two tabs open: the newest one)
+        // the screen size each online phone reported last (a phone with two tabs open: the newest one), falling back to the persisted viewport
         const viewports = new Map<string, { w: number; h: number }>();
         for (const s of sockets) if (s.data.deviceId && s.data.viewport) viewports.set(s.data.deviceId, s.data.viewport);
-        return json(devices.map(({ tokenHash, ...d }) => ({ ...d, online: online.has(d.id), ...(viewports.has(d.id) ? { viewport: viewports.get(d.id) } : {}) })));
+        return json(devices.map(({ tokenHash, ...d }) => {
+          const viewport = viewports.get(d.id) ?? d.viewport;
+          return { ...d, online: online.has(d.id), ...(viewport ? { viewport } : {}) };
+        }));
       }
 
       if (path === "/api/devices/reload" && req.method === "POST") {
@@ -2002,7 +2005,23 @@ export async function startServer(opts: StartOptions = {}) {
         if (msg?.type === "onair-watch") { ws.data.onairWatch = msg.on === true; return syncOnAirNeed(); }
         if (msg?.type === "viewport") {
           const w = Math.round(Number(msg.w)), h = Math.round(Number(msg.h));
-          if (w >= 200 && w <= 4000 && h >= 200 && h <= 4000) ws.data.viewport = { w, h };
+          if (w >= 200 && w <= 4000 && h >= 200 && h <= 4000) {
+            const prev = ws.data.viewport;
+            if (!prev || prev.w !== w || prev.h !== h) {
+              const deviceId = ws.data.deviceId;
+              try {
+                await withDevicesLock(async () => {
+                  const devices = await loadDevices();
+                  const d = devices.find((x) => x.id === deviceId);
+                  if (d && (!d.viewport || d.viewport.w !== w || d.viewport.h !== h)) {
+                    d.viewport = { w, h };
+                    await saveDevices(devices);
+                  }
+                });
+              } catch (e) { console.error("viewport", e); }
+              ws.data.viewport = { w, h };
+            }
+          }
           return;
         }
         const reqId = msg?.reqId;

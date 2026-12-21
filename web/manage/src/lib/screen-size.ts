@@ -51,22 +51,36 @@ export function useScreenSize(): [ScreenChoice, (c: { preset: string; w?: number
   return [choice, set];
 }
 
-export interface OnlinePhone { id: string; name: string; w: number; h: number }
+export interface OnlinePhone { id: string; name: string; w: number; h: number; online?: boolean }
+
+/** Paired phones with a known screen size (live or persisted), online phones first then most recently seen. */
+export function pairedPhones(devices: { id: string; name: string; online?: boolean; lastSeen?: string; viewport?: { w: number; h: number } }[]): OnlinePhone[] {
+  return devices
+    .filter((d) => d.viewport && d.viewport.w >= 200 && d.viewport.h >= 200)
+    .sort((a, b) => {
+      const ao = a.online ? 1 : 0;
+      const bo = b.online ? 1 : 0;
+      if (bo !== ao) return bo - ao;
+      return String(b.lastSeen ?? "").localeCompare(String(a.lastSeen ?? ""));
+    })
+    .map((d) => ({ id: d.id, name: d.name, w: clamp(d.viewport!.w), h: clamp(d.viewport!.h), online: Boolean(d.online) }));
+}
 
 /** Online paired phones that reported their screen size, most recently seen first. */
 export function onlinePhones(devices: { id: string; name: string; online?: boolean; lastSeen?: string; viewport?: { w: number; h: number } }[]): OnlinePhone[] {
-  return devices
-    .filter((d) => d.online && d.viewport && d.viewport.w > 0 && d.viewport.h > 0)
-    .sort((a, b) => String(b.lastSeen ?? "").localeCompare(String(a.lastSeen ?? "")))
-    .map((d) => ({ id: d.id, name: d.name, w: clamp(d.viewport!.w), h: clamp(d.viewport!.h) }));
+  return pairedPhones(devices).filter((d) => d.online);
 }
 
 /**
- * The size to preview: "auto" takes the first online phone (else iPhone 14/15); "device:<id>" takes that phone's size while it is
- * online, else the size saved when it was picked; presets and custom are what they say. `from` names the phone used, if any.
+ * The size to preview: "auto" takes the first online phone (else the most recent paired phone with a saved size, else iPhone 14/15);
+ * "device:<id>" takes that phone's live or persisted size, else the size saved when it was picked; presets and custom are what they say.
+ * `from` names the phone used, if any.
  */
 export function resolveScreen(choice: ScreenChoice, phones: OnlinePhone[]): { w: number; h: number; from?: OnlinePhone } {
-  if (choice.preset === AUTO) return phones[0] ? { w: phones[0].w, h: phones[0].h, from: phones[0] } : { w: 844, h: 390 };
+  if (choice.preset === AUTO) {
+    const pick = phones.find((p) => p.online !== false) ?? phones[0];
+    return pick ? { w: pick.w, h: pick.h, from: pick } : { w: 844, h: 390 };
+  }
   if (choice.preset.startsWith(DEVICE_PREFIX)) {
     const p = phones.find((x) => DEVICE_PREFIX + x.id === choice.preset);
     return p ? { w: p.w, h: p.h, from: p } : { w: choice.w, h: choice.h };

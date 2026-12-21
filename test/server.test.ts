@@ -10,7 +10,7 @@ process.env.NOOKDECK_HOME = mkdtempSync(join(tmpdir(), "pd-srv-"));
 const { startServer } = await import("../src/server");
 const { SoundLibrary } = await import("../src/sounds");
 const { isLocal } = await import("../src/net");
-const { defaultLayout } = await import("../src/config");
+const { defaultLayout, HOME } = await import("../src/config");
 
 const hookDir = mkdtempSync(join(tmpdir(), "pd-srv-hooks-"));
 const q = (id: any) => ({ id, name: id, windows: [{ id: "w", label: "5 hours", usedPercent: 10 }], updatedAt: 1 });
@@ -1051,5 +1051,49 @@ describe("demand-driven stats and GPU polling", () => {
     } finally {
       srv.stop();
     }
+  });
+
+  test("viewport message persists device screen size across disconnects and skips unchanged disk writes", async () => {
+    const { statSync } = await import("node:fs");
+    const pairRes = await fetch(`${base}/api/pair`, { method: "POST", body: JSON.stringify({ pin: app.pin, name: "vp-persist" }) });
+    const { token: tk, deviceId: id } = await pairRes.json() as any;
+    const mine = async () => ((await (await fetch(`${base}/api/devices`)).json()) as any[]).find((d) => d.id === id);
+
+    const c = connect(tk);
+    await c.next((m) => m.type === "hello");
+    expect((await mine()).viewport).toBeUndefined();
+
+    // Send viewport and verify /api/devices exposes it while online
+    c.ws.send(JSON.stringify({ type: "viewport", w: 844, h: 390 }));
+    const deadline = Date.now() + 3000;
+    while (!(await mine()).viewport && Date.now() < deadline) await Bun.sleep(25);
+    expect(await mine()).toMatchObject({ online: true, viewport: { w: 844, h: 390 } });
+
+    // Duplicate viewport dimensions should not rewrite devices.json
+    const devicesPath = join(HOME, "devices.json");
+    const mtimeBefore = statSync(devicesPath).mtimeMs;
+    await Bun.sleep(40);
+    c.ws.send(JSON.stringify({ type: "viewport", w: 844, h: 390 }));
+    await Bun.sleep(100);
+    expect(statSync(devicesPath).mtimeMs).toBe(mtimeBefore);
+
+    // Disconnect and verify /api/devices still returns the persisted viewport
+    c.ws.close();
+    await c.closed;
+    const offDeadline = Date.now() + 3000;
+    while ((await mine()).online && Date.now() < offDeadline) await Bun.sleep(25);
+    expect(await mine()).toMatchObject({ online: false, viewport: { w: 844, h: 390 } });
+
+    // Reconnect with a new viewport size and verify it updates and persists
+    const c2 = connect(tk);
+    await c2.next((m) => m.type === "hello");
+    c2.ws.send(JSON.stringify({ type: "viewport", w: 932, h: 430 }));
+    const updDeadline = Date.now() + 3000;
+    while ((await mine()).viewport?.w !== 932 && Date.now() < updDeadline) await Bun.sleep(25);
+    c2.ws.close();
+    await c2.closed;
+    const offDeadline2 = Date.now() + 3000;
+    while ((await mine()).online && Date.now() < offDeadline2) await Bun.sleep(25);
+    expect(await mine()).toMatchObject({ online: false, viewport: { w: 932, h: 430 } });
   });
 });

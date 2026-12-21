@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, PLUGINS_CHANGED } from "@/api";
-import { IconAlertTriangle as Warn, IconDeviceMobile as Iphone, IconRotateClockwise as RotateRight, IconDeviceTablet as Tablet } from "@tabler/icons-react";
+import { IconAlertTriangle as Warn, IconDeviceMobile as Iphone, IconRotateClockwise as RotateRight, IconSparkles as Sparkles, IconDeviceTablet as Tablet } from "@tabler/icons-react";
+import { Badge } from "@/components/ui/knowns/badge";
+import { Button } from "@/components/ui/knowns/button";
 import { SegmentedControl } from "@/components/ui/knowns/segmented-control";
 import { Select } from "@/components/ui/knowns/select";
 import { Input } from "@/components/ui/knowns/input";
-import { AUTO, CUSTOM_MAX, CUSTOM_MIN, DEVICE_PREFIX, SCREEN_PRESETS, onlinePhones, resolveScreen, useScreenSize, type OnlinePhone } from "@/lib/screen-size";
+import { Tooltip } from "@/components/ui/knowns/tooltip";
+import { AUTO, CUSTOM_MAX, CUSTOM_MIN, DEVICE_PREFIX, SCREEN_PRESETS, pairedPhones, resolveScreen, useScreenSize, type OnlinePhone } from "@/lib/screen-size";
+import { gridCellSize, recommendGrid } from "@shared/grid";
 import { t, useLanguage } from "@/lib/i18n";
 import { previewPluginData } from "@/lib/plugin-ui";
 import type { PluginInfo } from "@/types";
@@ -95,7 +99,7 @@ export function usePreviewOrientation(themeOrientation: string | undefined): [Or
  * The real phone deck in an iframe inside a device frame, scaled to fit. Driven by postMessage:
  * we send {type:"pd-preview", layout, pageId, selectedId}; the deck answers pd-ready / pd-select / pd-page.
  */
-export function PhonePreview({ layout, override, ghost, controller, pageId, selectedId, orientation, onOrientation, onSelect, onMove, onResize, onPage, onEditGrid, dimLevel }: {
+export function PhonePreview({ layout, override, ghost, controller, pageId, selectedId, orientation, onOrientation, onSelect, onMove, onResize, onPage, onEditGrid, onApplyGrid, dimLevel }: {
   layout: Layout;
   /** Tentative layout to draw instead of `layout` (live drag preview). */
   override?: Layout | null;
@@ -112,6 +116,8 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
   onPage?: (pageId: string) => void;
   /** Jump to the page grid settings (offered when tiles are small). */
   onEditGrid?: () => void;
+  /** Apply the recommended columns x rows grid to the current page in one click. */
+  onApplyGrid?: (columns: number, rows: number) => void;
   /** Draws a black overlay (0..0.9) over the screen, to see what dimming looks like. */
   dimLevel?: number;
 }) {
@@ -209,12 +215,23 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
   }, [controller]);
 
   const [size, setSize] = useScreenSize();
-  const phones = useOnlinePhones();
+  const phones = useKnownPhones();
   const shownSize = resolveScreen(size, phones);
+  const autoPhone = phones.find((p) => p.online !== false) ?? phones[0];
   const [lw, lh] = [Math.max(shownSize.w, shownSize.h), Math.min(shownSize.w, shownSize.h)];
   const dims = (x: { w: number; h: number }) => `${Math.max(x.w, x.h)}×${Math.min(x.w, x.h)}`;
   const savedPhone = size.preset.startsWith(DEVICE_PREFIX) && !phones.some((p) => DEVICE_PREFIX + p.id === size.preset);
   const [w, h] = orientation === "portrait" ? [lh, lw] : [lw, lh];
+  const activePage = shown.pages.find((p) => p.id === pageId);
+  const gridOpts = useMemo(
+    () => ({ gap: layout.theme?.gap, header: layout.theme?.header, dots: !layout.theme?.screen?.hideDots }),
+    [layout.theme?.gap, layout.theme?.header, layout.theme?.screen?.hideDots],
+  );
+  const recommended = useMemo(() => recommendGrid(w, h, gridOpts), [w, h, gridOpts]);
+  const estimatedCell = useMemo(
+    () => (activePage ? gridCellSize(w, h, activePage.columns, activePage.rows, gridOpts) : null),
+    [w, h, activePage, gridOpts],
+  );
   // Cell size as the deck lays it out at this screen size (read from the same-origin iframe after it settles).
   const [cell, setCell] = useState<number | null>(null);
   useEffect(() => {
@@ -225,6 +242,9 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
   const fullW = w + BEZEL * 2;
   const fullH = h + BEZEL * 2;
   const scale = avail[0] > 0 && avail[1] > 0 ? Math.min(1, avail[0] / fullW, avail[1] / fullH) : 0;
+  const gridDiffers = Boolean(activePage && (activePage.columns !== recommended.columns || activePage.rows !== recommended.rows));
+  const isTight = (cell !== null && cell < 72) || Boolean(estimatedCell?.tight);
+  const showRec = Boolean(activePage && (gridDiffers || isTight));
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -250,8 +270,18 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
             setSize({ preset: v, w: phone?.w ?? size.w, h: phone?.h ?? size.h });
           }}
           options={[
-            { value: AUTO, label: `${t("Connected phone (auto)")} · ${shownSize.from && size.preset === AUTO ? dims(shownSize.from) : phones[0] ? dims(phones[0]) : t("none online")}` },
-            ...phones.map((p) => ({ value: DEVICE_PREFIX + p.id, label: `${p.name} · ${dims(p)}` })),
+            {
+              value: AUTO,
+              label: `${t("Connected phone (auto)")} · ${
+                autoPhone
+                  ? (autoPhone.online ? `● ${dims(autoPhone)}` : `${autoPhone.name} · ${dims(autoPhone)}`)
+                  : t("none online")
+              }`,
+            },
+            ...phones.map((p) => ({
+              value: DEVICE_PREFIX + p.id,
+              label: p.online ? `● ${p.name} · ${dims(p)}` : `${p.name} (${t("Offline")}) · ${dims(p)}`,
+            })),
             ...(savedPhone ? [{ value: size.preset, label: `${t("A paired phone (offline)")} · ${dims(size)}` }] : []),
             ...SCREEN_PRESETS.map((p) => ({ value: p.id, label: `${t(p.label)} · ${p.w}×${p.h}` })),
             { value: "custom", label: t("Custom…") },
@@ -322,13 +352,50 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground">
         <span className="tabular-nums" data-testid="preview-readout">{w} × {h}{cell ? ` · ${t("cell {n} px", { n: Math.round(cell) })}` : ""}{scale > 0 && scale < 1 ? ` · ${Math.round(scale * 100)}%` : ""}</span>
-        {cell !== null && cell < 64 && (
+        {showRec && (
+          onApplyGrid ? (
+            <Tooltip
+              content={t("Apply {cols} × {rows} grid (~{px} px cells)", { cols: recommended.columns, rows: recommended.rows, px: recommended.cellPx })}
+              description={t("Fits {w} × {h} cleanly without cramped tiles", { w, h })}
+            >
+              <Badge
+                shape="pill"
+                size="md"
+                variant="soft"
+                tone={isTight ? "warning" : "accent"}
+                icon={<Sparkles />}
+                data-testid="recommend-grid-chip"
+                onClick={() => onApplyGrid(recommended.columns, recommended.rows)}
+              >
+                {t("Recommended: {cols} × {rows}", { cols: recommended.columns, rows: recommended.rows })}
+              </Badge>
+            </Tooltip>
+          ) : (
+            <Tooltip content={t("~{px} px cells for {w} × {h}", { px: recommended.cellPx, w, h })}>
+              <Badge
+                shape="pill"
+                size="md"
+                variant="soft"
+                tone={isTight ? "warning" : "neutral"}
+                icon={<Sparkles />}
+                data-testid="recommend-grid-chip"
+              >
+                {t("Recommended: {cols} × {rows}", { cols: recommended.columns, rows: recommended.rows })}
+              </Badge>
+            </Tooltip>
+          )
+        )}
+        {cell !== null && cell < 72 && (
           <span role="status" className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/10 px-2.5 py-0.5 text-amber-600 dark:text-amber-400">
             <Warn className="size-3.5" />
             {t("Tiles are small on this screen: fewer columns or the compact look helps")}
-            {onEditGrid && <button type="button" onClick={onEditGrid} className="font-medium underline underline-offset-2 hover:no-underline">{t("Change grid")}</button>}
+            {onEditGrid && (
+              <Button size="xs" variant="quiet" onClick={onEditGrid} className="text-current underline underline-offset-2 hover:no-underline">
+                {t("Change grid")}
+              </Button>
+            )}
           </span>
         )}
       </div>
@@ -336,12 +403,12 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
   );
 }
 
-/** Paired phones online right now with their screen size, asked again every 15 s (a phone that wakes up or turns shows up). */
-function useOnlinePhones(): OnlinePhone[] {
+/** Paired phones with a live or saved screen size, asked again every 15 s (a phone that wakes up or turns updates live). */
+function useKnownPhones(): OnlinePhone[] {
   const [phones, setPhones] = useState<OnlinePhone[]>([]);
   useEffect(() => {
     let live = true;
-    const load = () => api.getDevices().then((d) => { if (live) setPhones((old) => { const next = onlinePhones(d); return JSON.stringify(next) === JSON.stringify(old) ? old : next; }); }, () => {});
+    const load = () => api.getDevices().then((d) => { if (live) setPhones((old) => { const next = pairedPhones(d); return JSON.stringify(next) === JSON.stringify(old) ? old : next; }); }, () => {});
     load();
     const id = setInterval(load, 15_000);
     return () => { live = false; clearInterval(id); };

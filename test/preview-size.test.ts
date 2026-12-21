@@ -31,7 +31,7 @@ describe("choosing the preview size", () => {
 });
 
 describe("the agent", () => {
-  test("a phone's reported viewport is listed with it while it is online; nonsense is ignored", async () => {
+  test("a phone's reported viewport persists after disconnect; nonsense is ignored", async () => {
     const { startServer } = await import("../src/server");
     const app = await startServer({ port: 0, pin: "111111", hostName: async () => "x", deps: { startStats: () => () => {} } as any, hookSecret: "s", hookPaths: { claude: join(mkdtempSync(join(tmpdir(), "pd-vp-")), "c.json"), codex: join(mkdtempSync(join(tmpdir(), "pd-vp-")), "x.json") } } as any);
     try {
@@ -49,7 +49,7 @@ describe("the agent", () => {
       expect(await mine()).toMatchObject({ online: true, viewport: { w: 844, h: 390 } });
       ws.close();
       while ((await mine()).online && Date.now() < end + 3000) await Bun.sleep(30);
-      expect((await mine()).viewport).toBeUndefined();
+      expect(await mine()).toMatchObject({ online: false, viewport: { w: 844, h: 390 } });
     } finally { app.stop(); }
   });
 });

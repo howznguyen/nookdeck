@@ -391,6 +391,8 @@ export interface Device {
   lastSeen?: string;
   /** lastSeen (or createdAt) + 365 days; a token unused for a year stops working. Refreshed on every connect. */
   expiresAt?: string;
+  /** last reported screen viewport in CSS px, saved when dimensions change so offline devices keep their preview size */
+  viewport?: { w: number; h: number };
   /** set up over USB (Android, adb): the phone's adb serial, so setting the same phone up again replaces this entry */
   usbSerial?: string;
   /** what USB setup changed on the phone, put back when the device is forgotten: the "stay awake while charging" value before setup, and whether it took the app off battery optimisation */

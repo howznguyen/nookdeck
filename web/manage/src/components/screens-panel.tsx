@@ -155,6 +155,22 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
     }
   };
 
+  const applyRecommendedGrid = (columns: number, rows: number) => {
+    const direct = resizeGrid(page, columns, rows);
+    if (direct.ok) {
+      patchPage(() => direct.page);
+      setNote(t("Applied {cols} × {rows} grid", { cols: columns, rows }));
+      return;
+    }
+    const packed = repack(page, columns, rows);
+    if (packed.ok) {
+      patchPage(() => packed.page);
+      setNote(t("Applied {cols} × {rows} grid and arranged tiles", { cols: columns, rows }));
+      return;
+    }
+    setToast(packed.error);
+  };
+
   return (
     <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[290px_minmax(0,1fr)_360px]">
       {/* Left: screens + tile list */}
@@ -198,6 +214,7 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
           selectedId={itemId}
           orientation={orientation}
           onOrientation={onOrientation}
+          onApplyGrid={applyRecommendedGrid}
           onEditGrid={() => { setItemId(null); setCell(null); window.setTimeout(() => { const el = document.getElementById("p-cols"); el?.scrollIntoView({ block: "center" }); el?.focus(); }, 80); }}
           onSelect={(pageId, id, c) => {
             switchPage(pageId);
