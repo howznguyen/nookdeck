@@ -149,7 +149,19 @@
     "android.phone": "the Android phone",
     "android.done": "{model} is set up: the deck is open on the phone, through the USB cable.",
     "android.failed": "Could not set up {model}: {error}",
-    "status.androidSetup": "Setting up the Android phone…"
+    "status.androidSetup": "Setting up the Android phone…",
+    "menu.openApp": "Open Nookdeck",
+    "menu.openBrowser": "Open in browser",
+    "menu.desktopDeck": "Show desktop deck",
+    "menu.hideDesktopDeck": "Hide desktop deck",
+    "manage.title": "Nookdeck",
+    "manage.back": "Back",
+    "manage.forward": "Forward",
+    "manage.reload": "Reload",
+    "manage.openBrowser": "Open in browser",
+    "deck.title": "Nookdeck Deck",
+    "deck.pinOnTop": "Always on top",
+    "deck.notRunning": "Start Nookdeck to use the desktop deck."
   },
   "vi": {
     "app.name": "Nookdeck",
@@ -290,7 +302,19 @@
     "android.phone": "điện thoại Android",
     "android.done": "Đã cài xong {model}: deck đang mở trên điện thoại, qua cáp USB.",
     "android.failed": "Không cài được {model}: {error}",
-    "status.androidSetup": "Đang cài điện thoại Android…"
+    "status.androidSetup": "Đang cài điện thoại Android…",
+    "menu.openApp": "Mở Nookdeck",
+    "menu.openBrowser": "Mở bằng trình duyệt",
+    "menu.desktopDeck": "Hiện bảng điều khiển nổi",
+    "menu.hideDesktopDeck": "Ẩn bảng điều khiển nổi",
+    "manage.title": "Nookdeck",
+    "manage.back": "Quay lại",
+    "manage.forward": "Tiến tới",
+    "manage.reload": "Tải lại",
+    "manage.openBrowser": "Mở trình duyệt",
+    "deck.title": "Bảng Nookdeck",
+    "deck.pinOnTop": "Luôn nổi trên cùng",
+    "deck.notRunning": "Hãy khởi động Nookdeck để dùng bảng điều khiển."
   },
   "zh": {
     "app.name": "Nookdeck",
@@ -431,7 +455,19 @@
     "android.phone": "安卓手机",
     "android.done": "{model} 已设置完成：手机上已通过 USB 数据线打开面板。",
     "android.failed": "无法设置 {model}：{error}",
-    "status.androidSetup": "正在设置安卓手机…"
+    "status.androidSetup": "正在设置安卓手机…",
+    "menu.openApp": "打开 Nookdeck",
+    "menu.openBrowser": "在浏览器中打开",
+    "menu.desktopDeck": "显示桌面控制面板",
+    "menu.hideDesktopDeck": "隐藏桌面控制面板",
+    "manage.title": "Nookdeck",
+    "manage.back": "返回",
+    "manage.forward": "前进",
+    "manage.reload": "刷新",
+    "manage.openBrowser": "在浏览器中打开",
+    "deck.title": "Nookdeck 面板",
+    "deck.pinOnTop": "置顶显示",
+    "deck.notRunning": "请先启动 Nookdeck 以使用桌面面板。"
   },
   "fr": {
     "app.name": "Nookdeck",
@@ -572,7 +608,19 @@
     "android.phone": "le téléphone Android",
     "android.done": "{model} est configuré : le deck est ouvert sur le téléphone, par le câble USB.",
     "android.failed": "Impossible de configurer {model} : {error}",
-    "status.androidSetup": "Configuration du téléphone Android…"
+    "status.androidSetup": "Configuration du téléphone Android…",
+    "menu.openApp": "Ouvrir Nookdeck",
+    "menu.openBrowser": "Ouvrir dans le navigateur",
+    "menu.desktopDeck": "Afficher le deck bureau",
+    "menu.hideDesktopDeck": "Masquer le deck bureau",
+    "manage.title": "Nookdeck",
+    "manage.back": "Retour",
+    "manage.forward": "Suivant",
+    "manage.reload": "Recharger",
+    "manage.openBrowser": "Ouvrir dans le navigateur",
+    "deck.title": "Deck Nookdeck",
+    "deck.pinOnTop": "Toujours au premier plan",
+    "deck.notRunning": "Démarrez Nookdeck pour utiliser le deck bureau."
   },
   "pt": {
     "app.name": "Nookdeck",
@@ -713,6 +761,18 @@
     "android.phone": "o celular Android",
     "android.done": "{model} está configurado: o deck está aberto no celular, pelo cabo USB.",
     "android.failed": "Não foi possível configurar {model}: {error}",
-    "status.androidSetup": "Configurando o celular Android…"
+    "status.androidSetup": "Configurando o celular Android…",
+    "menu.openApp": "Abrir o Nookdeck",
+    "menu.openBrowser": "Abrir no navegador",
+    "menu.desktopDeck": "Mostrar deck na área de trabalho",
+    "menu.hideDesktopDeck": "Ocultar deck na área de trabalho",
+    "manage.title": "Nookdeck",
+    "manage.back": "Voltar",
+    "manage.forward": "Avançar",
+    "manage.reload": "Recarregar",
+    "manage.openBrowser": "Abrir no navegador",
+    "deck.title": "Deck Nookdeck",
+    "deck.pinOnTop": "Sempre no topo",
+    "deck.notRunning": "Inicie o Nookdeck para usar o deck na área de trabalho."
   }
 }
