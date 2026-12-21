@@ -361,8 +361,10 @@ Thanks to:
 Nookdeck is free and built in my spare time. If it is useful to you:
 
 - **Star the repo** on GitHub: it helps other people find Nookdeck.
-- **Buy me a coffee** on [Ko-fi](https://ko-fi.com/howznguyen).
+- **Buy me a coffee** on [Ko-fi](https://ko-fi.com/howznguyen). Donations go toward an Apple Developer ID ($99/year) so macOS releases can be signed and notarized without Gatekeeper warnings.
 - **Tell a friend**, or [share a plugin or theme](https://github.com/howznguyen/nookdeck-plugins).
+
+Interested in sponsoring Nookdeck? Reach out via [howznguyen.dev](https://howznguyen.dev) or [Ko-fi](https://ko-fi.com/howznguyen).
 
 <p><a href="https://ko-fi.com/howznguyen"><img alt="Support Nookdeck on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20Nookdeck-FF5E5B?logo=ko-fi&logoColor=white"></a> <a href="https://github.com/howznguyen/nookdeck/stargazers"><img alt="Star Nookdeck on GitHub" src="https://img.shields.io/github/stars/howznguyen/nookdeck?style=social"></a></p>
 

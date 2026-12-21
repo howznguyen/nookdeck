@@ -361,8 +361,10 @@ Obrigado a:
 O Nookdeck é gratuito e feito no meu tempo livre. Se ele for útil para você:
 
 - **Dê uma estrela no repositório** no GitHub: isso ajuda outras pessoas a encontrar o Nookdeck.
-- **Me pague um café** no [Ko-fi](https://ko-fi.com/howznguyen).
+- **Me pague um café** no [Ko-fi](https://ko-fi.com/howznguyen). As doações ajudam a cobrir uma conta Apple Developer ID (US$ 99/ano) para que as versões de macOS sejam assinadas e notarizadas sem avisos do Gatekeeper.
 - **Conte para um amigo**, ou [compartilhe um plugin ou tema](https://github.com/howznguyen/nookdeck-plugins).
+
+Tem interesse em patrocinar o Nookdeck? Entre em contato por [howznguyen.dev](https://howznguyen.dev) ou [Ko-fi](https://ko-fi.com/howznguyen).
 
 <p><a href="https://ko-fi.com/howznguyen"><img alt="Apoie o Nookdeck no Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20Nookdeck-FF5E5B?logo=ko-fi&logoColor=white"></a> <a href="https://github.com/howznguyen/nookdeck/stargazers"><img alt="Dê uma estrela ao Nookdeck no GitHub" src="https://img.shields.io/github/stars/howznguyen/nookdeck?style=social"></a></p>
 

@@ -344,8 +344,10 @@ bun run build
 Nookdeck 免费，并且是在业余时间开发的。如果它对你有用：
 
 - 在 GitHub 上**给仓库点星**：这能帮助更多人发现 Nookdeck。
-- 在 [Ko-fi](https://ko-fi.com/howznguyen) 上**请我喝杯咖啡**。
+- 在 [Ko-fi](https://ko-fi.com/howznguyen) 上**请我喝杯咖啡**。赞助将用于支付 Apple Developer ID（$99/年），让 macOS 发布版可以进行签名和公证，不再弹出 Gatekeeper 警告。
 - **推荐给朋友**，或[分享插件或主题](https://github.com/howznguyen/nookdeck-plugins)。
+
+有兴趣赞助 Nookdeck？欢迎通过 [howznguyen.dev](https://howznguyen.dev) 或 [Ko-fi](https://ko-fi.com/howznguyen) 联系我。
 
 <p><a href="https://ko-fi.com/howznguyen"><img alt="Support Nookdeck on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20Nookdeck-FF5E5B?logo=ko-fi&logoColor=white"></a> <a href="https://github.com/howznguyen/nookdeck/stargazers"><img alt="Star Nookdeck on GitHub" src="https://img.shields.io/github/stars/howznguyen/nookdeck?style=social"></a></p>
 

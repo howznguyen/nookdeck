@@ -360,8 +360,10 @@ Cảm ơn:
 Nookdeck miễn phí và được làm trong thời gian rảnh. Nếu thấy hữu ích:
 
 - **Gắn sao cho repo** trên GitHub: giúp người khác tìm thấy Nookdeck.
-- **Mời mình một ly cà phê** trên [Ko-fi](https://ko-fi.com/howznguyen).
+- **Mời mình một ly cà phê** trên [Ko-fi](https://ko-fi.com/howznguyen). Tiền ủng hộ được dùng cho tài khoản Apple Developer ID ($99/năm) để các bản macOS được ký và công chứng, không còn cảnh báo Gatekeeper.
 - **Giới thiệu cho bạn bè**, hoặc [chia sẻ plugin hay giao diện](https://github.com/howznguyen/nookdeck-plugins).
+
+Muốn tài trợ (sponsor) cho Nookdeck? Liên hệ qua [howznguyen.dev](https://howznguyen.dev) hoặc [Ko-fi](https://ko-fi.com/howznguyen).
 
 <p><a href="https://ko-fi.com/howznguyen"><img alt="Support Nookdeck on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20Nookdeck-FF5E5B?logo=ko-fi&logoColor=white"></a> <a href="https://github.com/howznguyen/nookdeck/stargazers"><img alt="Star Nookdeck on GitHub" src="https://img.shields.io/github/stars/howznguyen/nookdeck?style=social"></a></p>
 
