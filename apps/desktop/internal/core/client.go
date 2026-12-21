@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,15 @@ func (c *Client) base() string { return "http://127.0.0.1:" + strconv.Itoa(c.Por
 
 // ManageURL is the agent's manage page.
 func (c *Client) ManageURL() string { return c.base() + "/manage/" }
+
+// DeckURL is the local desktop deck URL, with an optional PIN for auto-pairing on first launch.
+func (c *Client) DeckURL(pin string) string {
+	pin = strings.TrimSpace(pin)
+	if pin == "" {
+		return c.base() + "/?desktop=1"
+	}
+	return c.base() + "/?pin=" + url.QueryEscape(pin) + "&desktop=1"
+}
 
 func (c *Client) do(ctx context.Context, method, path string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, method, c.base()+path, nil)

@@ -15,14 +15,24 @@ const Watcher = "org.kde.StatusNotifierWatcher"
 // AppBrowsers are the Chromium-family programs that can show a page as its own small window (--app), in the order they are tried.
 var AppBrowsers = []string{"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave-browser", "brave", "microsoft-edge", "microsoft-edge-stable"}
 
-// AppWindowArgs are the arguments for `browser --app=url`. A separate profile keeps the window out of the person's browser
-// session; a snap browser can only write under ~/snap/<name>, so its profile goes there.
+// AppWindowArgs are the arguments for `browser --app=url` using the default "pair" profile.
 func AppWindowArgs(browser, url string, w, h int, home, cache string) []string {
-	profile := path.Join(cache, "nookdeck", "app-window")
-	if strings.HasPrefix(browser, "/snap/bin/") {
-		profile = path.Join(home, "snap", path.Base(browser), "common", "nookdeck-app-window")
+	return AppWindowArgsForProfile(browser, url, w, h, home, cache, "pair")
+}
+
+// AppWindowArgsForProfile are the arguments for `browser --app=url` with a persistent profile directory so each window kind
+// (manage, deck, pair) keeps its own cookies, theme, paired token and remembered window size. A snap browser can only write
+// under ~/snap/<name>, so its profile goes there.
+func AppWindowArgsForProfile(browserPath, targetURL string, w, h int, home, cache, profile string) []string {
+	name := strings.TrimSpace(profile)
+	if name == "" {
+		name = "pair"
 	}
-	return []string{"--app=" + url, "--window-size=" + strconv.Itoa(w) + "," + strconv.Itoa(h), "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check"}
+	dir := path.Join(cache, "nookdeck", "app-"+name)
+	if strings.HasPrefix(browserPath, "/snap/bin/") {
+		dir = path.Join(home, "snap", path.Base(browserPath), "common", "nookdeck-app-"+name)
+	}
+	return []string{"--app=" + targetURL, "--window-size=" + strconv.Itoa(w) + "," + strconv.Itoa(h), "--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check"}
 }
 
 // DesktopArg quotes one argument of a .desktop Exec line (the same rule as src/service.ts desktopArg).

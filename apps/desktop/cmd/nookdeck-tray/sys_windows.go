@@ -189,10 +189,23 @@ func openFolder(dir string) {
 	exec.Command("explorer.exe", dir).Start()
 }
 
-// openAppWindow shows a page in its own small window (Edge or Chrome app mode); the default browser if neither is found.
-func openAppWindow(u string, w, h int) {
+// openAppWindow shows a page in its own small window (Edge, Chrome or Brave app mode); the default browser if none is found.
+func openAppWindow(u string, w, h int) { openAppWindowProfile(u, w, h, "pair") }
+
+// openAppWindowProfile shows a page in its own app window with a persistent profile directory; falls back to the default browser.
+func openAppWindowProfile(u string, w, h int, profile string) {
+	name := strings.TrimSpace(profile)
+	if name == "" {
+		name = "pair"
+	}
+	profileDir := filepath.Join(paths().Local, "Nookdeck", "profiles", name)
+	os.MkdirAll(profileDir, 0o755)
 	pf := []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), os.Getenv("LOCALAPPDATA")}
-	rel := []string{`Microsoft\Edge\Application\msedge.exe`, `Google\Chrome\Application\chrome.exe`}
+	rel := []string{
+		`Microsoft\Edge\Application\msedge.exe`,
+		`Google\Chrome\Application\chrome.exe`,
+		`BraveSoftware\Brave-Browser\Application\brave.exe`,
+	}
 	for _, r := range rel {
 		for _, base := range pf {
 			if base == "" {
@@ -200,7 +213,13 @@ func openAppWindow(u string, w, h int) {
 			}
 			p := filepath.Join(base, r)
 			if _, err := os.Stat(p); err == nil {
-				args := []string{"--app=" + u, "--window-size=" + itoa(w) + "," + itoa(h), "--user-data-dir=" + filepath.Join(os.TempDir(), "nookdeck-pair-profile"), "--no-first-run"}
+				args := []string{
+					"--app=" + u,
+					"--window-size=" + itoa(w) + "," + itoa(h),
+					"--user-data-dir=" + profileDir,
+					"--no-first-run",
+					"--no-default-browser-check",
+				}
 				if exec.Command(p, args...).Start() == nil {
 					return
 				}

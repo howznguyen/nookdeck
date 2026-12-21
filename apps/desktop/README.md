@@ -11,7 +11,9 @@ Specs: Knowns docs `specs/desktop-apps` (A1 to A7, Windows) and `specs/linux-sup
   `%LOCALAPPDATA%\Nookdeck\bin` (where `setup.ps1` puts it), then `nookdeck migrate` and `nookdeck service install|restart`.
   An existing CLI install on the same path is adopted; a service that runs another program is left alone; it never downgrades.
 - It talks to the agent only over `127.0.0.1` with the `x-nookdeck` header: `/api/devices`, `/api/pairing`, `/api/doctor`, `/api/update`.
-- "Pair a phone" serves a small page from the app itself on `127.0.0.1:<random>/<token>/` and opens it in an Edge/Chrome app window (QR, PIN, address picker).
+- "Open Nookdeck" opens the manage UI in a dedicated Edge/Chrome/Brave app window (`%LOCALAPPDATA%\Nookdeck\profiles\manage`), and
+  "Show desktop deck" opens the local Desktop Deck in its own persistent app window (`%LOCALAPPDATA%\Nookdeck\profiles\deck`) with auto-pairing on first launch. "Open in browser" under Help opens the manage page in the default browser.
+- "Pair a phone" serves a small page from the app itself on `127.0.0.1:<random>/<token>/` and opens it in an Edge/Chrome/Brave app window (`%LOCALAPPDATA%\Nookdeck\profiles\pair`) with QR, PIN and address picker.
 - Start / Stop / Restart run `nookdeck service start|stop|restart`.
 - Updates: the menu shows a new version from `/api/update`; "Update now" downloads `Nookdeck-Setup.exe` of that release, checks it against the release's
   `SHA256SUMS`, and runs it silently (it closes the app, replaces it, runs `Nookdeck.exe --setup`, starts it again).
@@ -50,7 +52,7 @@ MATE, Budgie, or GNOME with the AppIndicator extension.
 - No tray (no owner of `org.kde.StatusNotifierWatcher`): a window opens with how to turn the tray on (`sudo apt install
   gnome-shell-extension-appindicator`, Extensions, log out and in) and the Pair a phone / Open manage page buttons. It is served like the
   pairing page (`127.0.0.1:<random>/<token>/tray`). The app keeps checking; the icon appears as soon as a tray does.
-- Windows open in a Chromium, Chrome, Brave or Edge `--app` window, else the default browser. "Open at login" is
+- App windows ("Open Nookdeck" manage window, "Show desktop deck" local deck window, and "Pair a phone") open in a Chromium, Chrome, Brave or Edge `--app` window with separate persistent profiles under `$XDG_CACHE_HOME/nookdeck/app-{manage,deck,pair}` (or under `~/snap/<browser>/common/` for snap browsers), else the default browser. "Open in browser" under Help opens the manage page in the default browser. "Open at login" is
   `~/.config/autostart/nookdeck-tray.desktop`, turned on the first time the app runs.
 - Tray icon: `NOOKDECK_TRAY_THEME=light|dark` picks the glyph; otherwise KDE's `kdeglobals` color scheme, else the white glyph (GNOME's bar is dark).
 - "Update now": a `.deb` or `.rpm` install (`dpkg -S` / `rpm -qf` on the program) downloads `nookdeck_<v>_<arch>.deb` or

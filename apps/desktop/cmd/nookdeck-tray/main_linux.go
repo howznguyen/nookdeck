@@ -145,13 +145,13 @@ func platformReady() {
 	}()
 }
 
-// show is what opening Nookdeck again does: the tray help window when there is no tray, else the manage page.
+// show is what opening Nookdeck again does: the tray help window when there is no tray, else the manage app window.
 func show() {
 	if !trayOn.Load() {
 		showTrayHelp()
 		return
 	}
-	openURL(manageURL())
+	openAppWindowProfile(manageURL(), 1240, 820, "manage")
 }
 
 func showTrayHelp() {

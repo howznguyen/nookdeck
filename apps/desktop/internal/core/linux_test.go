@@ -150,11 +150,32 @@ func TestLinuxHelpers(t *testing.T) {
 		t.Error("release page")
 	}
 	a := AppWindowArgs("/usr/bin/chromium", "http://127.0.0.1:1/t/", 460, 760, "/home/u", "/home/u/.cache")
-	if a[0] != "--app=http://127.0.0.1:1/t/" || a[1] != "--window-size=460,760" || a[2] != "--user-data-dir=/home/u/.cache/nookdeck/app-window" {
+	if a[0] != "--app=http://127.0.0.1:1/t/" || a[1] != "--window-size=460,760" || a[2] != "--user-data-dir=/home/u/.cache/nookdeck/app-pair" {
 		t.Errorf("app args %v", a)
 	}
-	if a = AppWindowArgs("/snap/bin/chromium", "u", 1, 1, "/home/u", "/home/u/.cache"); a[2] != "--user-data-dir=/home/u/snap/chromium/common/nookdeck-app-window" {
+	if a = AppWindowArgs("/snap/bin/chromium", "u", 1, 1, "/home/u", "/home/u/.cache"); a[2] != "--user-data-dir=/home/u/snap/chromium/common/nookdeck-app-pair" {
 		t.Errorf("snap profile %v", a)
+	}
+	manageArgs := AppWindowArgsForProfile("/usr/bin/chromium", "http://127.0.0.1:7420/manage/", 1240, 820, "/home/u", "/home/u/.cache", "manage")
+	deckArgs := AppWindowArgsForProfile("/usr/bin/chromium", "http://127.0.0.1:7420/?desktop=1", 680, 420, "/home/u", "/home/u/.cache", "deck")
+	pairArgs := AppWindowArgsForProfile("/usr/bin/chromium", "http://127.0.0.1:1/t/", 460, 760, "/home/u", "/home/u/.cache", "pair")
+	if manageArgs[2] != "--user-data-dir=/home/u/.cache/nookdeck/app-manage" {
+		t.Errorf("manage profile %v", manageArgs)
+	}
+	if deckArgs[2] != "--user-data-dir=/home/u/.cache/nookdeck/app-deck" {
+		t.Errorf("deck profile %v", deckArgs)
+	}
+	if pairArgs[2] != "--user-data-dir=/home/u/.cache/nookdeck/app-pair" {
+		t.Errorf("pair profile %v", pairArgs)
+	}
+	if manageArgs[2] == deckArgs[2] || manageArgs[2] == pairArgs[2] || deckArgs[2] == pairArgs[2] {
+		t.Errorf("profiles must be distinct: manage=%s deck=%s pair=%s", manageArgs[2], deckArgs[2], pairArgs[2])
+	}
+	if snapDeck := AppWindowArgsForProfile("/snap/bin/chromium", "http://127.0.0.1:7420/?desktop=1", 680, 420, "/home/u", "/home/u/.cache", "deck"); snapDeck[2] != "--user-data-dir=/home/u/snap/chromium/common/nookdeck-app-deck" {
+		t.Errorf("snap deck profile %v", snapDeck)
+	}
+	if fallback := AppWindowArgsForProfile("/usr/bin/chromium", "u", 1, 1, "/home/u", "/home/u/.cache", " "); fallback[2] != "--user-data-dir=/home/u/.cache/nookdeck/app-pair" {
+		t.Errorf("empty profile fallback %v", fallback)
 	}
 	e := TrayAutostartEntry(`/opt/my "apps"/100%/nookdeck-tray`)
 	if !strings.Contains(e, `Exec="/opt/my \\"apps\\"/100%%/nookdeck-tray"`) || !strings.Contains(e, "Icon=dev.nookdeck.app") || !strings.Contains(e, "X-GNOME-Autostart-enabled=true") {
