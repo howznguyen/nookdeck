@@ -1,4 +1,4 @@
-## Nookdeck 0.7.11
+## Nookdeck 0.7.12
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
 
@@ -8,6 +8,7 @@ Upgrading: use **Install and restart** in the app, run the install command below
 
 ### Fixed
 
+- **iOS: rapid consecutive swipes jumping back to an earlier page** (thanks to @atahanhaznedar, #30). Each new swipe now cancels any pending 150 ms settle timer and captures a fresh starting page from the strip's live scroll position, so quick back-to-back swipes advance one page per swipe while a single long fling still clamps to one page.
 - **Quota cards: prevent extras line from overlapping meter status on short cards** (thanks to @chanmuzi, #29). On short 2x1 cards (such as an iPad landscape 8x3 grid), the extras line (e.g. Claude extra usage credits or Grok prepaid balance) is hidden when there is not enough room above it for the meter, including when an error row is shown.
 - **Custom SVG icon packs: safer `<style>` ID rewriting** (thanks to @chanmuzi, #26). Leaves CSS at-rule conditions (`@supports`, `@media`), comments, and non-`href` attribute selector values (such as `[fill="#fff"]`) untouched when making inline SVG IDs unique.
 
