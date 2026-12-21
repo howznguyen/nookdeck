@@ -818,7 +818,7 @@ export function SessionsWidget(props: AiWidgetProps) {
   const head = props.showLabel ? 22 : 0
   const availH = Math.max(baseRowH, props.th - pad * 2 - head)
   const shown = fitSessionRows(list, availH, baseRowH, subRowH, rowGap, showSubagents)
-  const maxSubs = compact ? 1 : props.tw >= 280 ? 3 : 2
+  const maxSubs = compact || props.tw < 240 ? 1 : props.tw >= 320 ? 3 : 2
   const tc = props.textColor || undefined
   const now = Date.now()
   return (
@@ -852,7 +852,7 @@ export function SessionsWidget(props: AiWidgetProps) {
             </div>
             {hasSubs ? (
               <div class="pd-subag-list">
-                {subVis.activeCount > 0 && (compact || subVis.overflow > 0) ? (
+                {subVis.activeCount > 0 && (compact || (subVis.overflow > 0 && props.tw >= 240)) ? (
                   <span class="pd-subag__cnt">{t('{0} active', subVis.activeCount)}</span>
                 ) : null}
                 {subVis.items.map((sub) => {

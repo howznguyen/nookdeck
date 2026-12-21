@@ -13,6 +13,11 @@
   background-image: none;
 }
 
+/* Keep metric tiles framed in the editorial ink border so Bayer 8x8 charts inside carry the colour */
+[data-part="tile"][data-kind="metric"] {
+  border-color: var(--nd-border-color) !important;
+}
+
 [data-part="tile"][data-state="active"] {
   box-shadow: 2px 2px 0 var(--nd-accent);
 }

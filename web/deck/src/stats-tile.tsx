@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { t, getLang } from './i18n'
 import { Icon } from './icon'
 import { linePath, areaPath, type Point } from './charts'
-import { DitherAreaCanvas } from './dither-charts'
+import { DitherAreaCanvas, DitherBarCanvas } from './dither-charts'
 import { BarSpark, windowSeries } from './metric-charts'
 import { AnimatedNumber, BAND_COLOR, DeltaPill } from './knowns'
 import { LOOK, tint } from './theme'
@@ -515,9 +515,13 @@ export function StatTile(p: StatTileProps) {
         {labelEl}
         <div class="pd-sys__fill">{numEl}</div>
         {b.chartH && m.meter !== null ? (
-          <div class="pd-sys__meter" style={{ height: b.chartH + 'px', borderRadius: b.chartH + 'px' }} aria-hidden="true">
-            <i style={{ width: Math.min(100, Math.max(0, m.meter)) + '%', background: m.band === 'risk' ? BAND_COLOR.risk : color }} />
-          </div>
+          LOOK.dither ? (
+            <DitherBarCanvas value={m.meter} color={m.band === 'risk' ? BAND_COLOR.risk : color} thick={Math.max(8, b.chartH)} />
+          ) : (
+            <div class="pd-sys__meter" style={{ height: b.chartH + 'px', borderRadius: b.chartH + 'px' }} aria-hidden="true">
+              <i style={{ width: Math.min(100, Math.max(0, m.meter)) + '%', background: m.band === 'risk' ? BAND_COLOR.risk : color }} />
+            </div>
+          )
         ) : null}
       </div>
     )

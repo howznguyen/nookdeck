@@ -831,14 +831,28 @@ export function DitherColBars(props: {
       const bw = Math.max(2, band * 0.72)
       const tone = deriveTone(props.color, mode, wrap)
 
+      const baseY = Math.max(4, h - 3)
+      const plotH = Math.max(4, baseY - 2)
+      const gridRgb: Rgb = mode === 'light' ? [23, 22, 20] : [240, 239, 233]
+      // Crisp baseline rule aligned with DitherAreaCanvas
+      ctx.save()
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.strokeStyle = rgbaStr(gridRgb, mode === 'light' ? 0.22 : 0.18)
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(ins, Math.round(baseY) + 0.5)
+      ctx.lineTo(w - ins, Math.round(baseY) + 0.5)
+      ctx.stroke()
+      ctx.restore()
+
       const rects: { x0: number; y0: number; x1: number; y1: number; alpha: number }[] = []
       for (let i = 0; i < props.slots; i++) {
         const v = i < empty ? null : vals[i - empty]
         if (v === null) continue
-        const frac = Math.max(0.05, Math.min(1, (v - lo) / (hi - lo)))
-        const bh = frac * h
+        const frac = Math.max(0.06, Math.min(1, (v - lo) / (hi - lo)))
+        const bh = frac * plotH
         const x0 = ins + i * band + (band - bw) / 2
-        rects.push({ x0: x0, y0: h - bh, x1: x0 + bw, y1: h, alpha: i === props.slots - 1 ? 1 : 0.72 })
+        rects.push({ x0: x0, y0: baseY - bh, x1: x0 + bw, y1: baseY, alpha: i === props.slots - 1 ? 1 : 0.72 })
       }
 
       // 1. Solid base plates
