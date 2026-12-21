@@ -70,6 +70,39 @@ test("codexPath: NOOKDECK_CODEX is authoritative, a missing file means no CLI", 
   }
 });
 
+test("codexPath on win32 finds MSIX package CLI under ProgramFiles\\WindowsApps and prefers newest version", () => {
+  const env = { PATH: "", LOCALAPPDATA: "C:\\Users\\dev\\AppData\\Local", ProgramFiles: "C:\\Program Files" };
+  const oldBin = join("C:\\Program Files", "WindowsApps", "OpenAI.Codex_1.0.0.0_x64__abc", "app", "resources", "codex.exe");
+  const newBin = join("C:\\Program Files", "WindowsApps", "OpenAI.Codex_1.2.0.0_x64__abc", "app", "resources", "codex.exe");
+  const found = codexPath({
+    id: "win32",
+    home: "C:\\Users\\dev",
+    env,
+    readdir: (p) => (p === join("C:\\Program Files", "WindowsApps") ? ["OpenAI.Codex_1.0.0.0_x64__abc", "OpenAI.Codex_1.2.0.0_x64__abc", "Other.App_2.0"] : []),
+    exists: (p) => p === oldBin || p === newBin,
+  });
+  expect(found).toBe(newBin);
+});
+
+test("codexPath on win32 falls back to WindowsApps alias and handles inaccessible ProgramFiles\\WindowsApps", () => {
+  const env = { PATH: "", LOCALAPPDATA: "C:\\Users\\dev\\AppData\\Local", ProgramFiles: "C:\\Program Files" };
+  const alias = join("C:\\Users\\dev\\AppData\\Local", "Microsoft", "WindowsApps", "codex.exe");
+  expect(codexPath({
+    id: "win32",
+    home: "C:\\Users\\dev",
+    env,
+    readdir: () => { throw new Error("EACCES"); },
+    exists: (p) => p === alias,
+  })).toBe(alias);
+  expect(codexPath({
+    id: "win32",
+    home: "C:\\Users\\dev",
+    env,
+    readdir: () => { throw new Error("EACCES"); },
+    exists: () => false,
+  })).toBeNull();
+});
+
 // The fake CLI is a bash script, which Windows cannot run; parsing and the fallback are covered on every OS above.
 describe.skipIf(process.platform === "win32")("Codex usage through `codex app-server` (fake CLI)", () => {
   // a fake codex: newline-delimited JSON-RPC on stdin/stdout; MODE picks the behaviour; every start and request is logged

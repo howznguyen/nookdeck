@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { platform } from "../platform";
 import { userHome } from "../home";
@@ -17,20 +17,64 @@ export const CODEX_RPC_TIMEOUT_MS = 15_000;
 
 /** Where the Codex desktop app keeps its own CLI (a service's PATH rarely has an npm / nvm install). */
 const APP_CLI = join("Contents", "Resources", "codex-cli", "bin", "codex");
+const WIN_APP_REL = [
+  join("app", "resources", "codex.exe"),
+  join("resources", "codex.exe"),
+  join("resources", "codex-cli", "bin", "codex.exe"),
+  "codex.exe",
+];
 
-/** The codex binary: NOOKDECK_CODEX (authoritative, for tests), PATH and the usual folders, then the desktop app's copy on macOS. */
-export function codexPath(): string | null {
-  const forced = process.env.NOOKDECK_CODEX;
-  if (forced) return existsSync(forced) ? forced : null;
-  const onPath = findCli("codex");
+export interface CodexPathOptions {
+  id?: string;
+  home?: string;
+  env?: Record<string, string | undefined>;
+  exists?: (p: string) => boolean;
+  readdir?: (p: string) => string[];
+}
+
+/** The codex binary: NOOKDECK_CODEX (authoritative, for tests), PATH and usual folders, macOS desktop app, or Windows MSIX/desktop app. */
+export function codexPath(o: CodexPathOptions = {}): string | null {
+  const env = o.env ?? process.env;
+  const id = o.id ?? platform.id;
+  const has = o.exists ?? existsSync;
+  const listDir = o.readdir ?? ((p: string) => readdirSync(p));
+  const forced = env.NOOKDECK_CODEX;
+  if (forced) return has(forced) ? forced : null;
+  const onPath = findCli("codex", [], { home: o.home, id, env });
   if (onPath) return onPath;
-  if (platform.id !== "darwin") return null;
-  const home = safeHome() || userHome();
-  for (const apps of ["/Applications", join(home, "Applications")]) {
-    for (const app of ["ChatGPT.app", "Codex.app"]) {
-      const f = join(apps, app, APP_CLI);
-      if (existsSync(f)) return f;
+  const home = o.home ?? (safeHome() || userHome());
+  if (id === "darwin") {
+    for (const apps of ["/Applications", join(home, "Applications")]) {
+      for (const app of ["ChatGPT.app", "Codex.app"]) {
+        const f = join(apps, app, APP_CLI);
+        if (has(f)) return f;
+      }
     }
+    return null;
+  }
+  if (id === "win32") {
+    const localApp = env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+    const winAppsUser = join(localApp, "Microsoft", "WindowsApps");
+    const alias = join(winAppsUser, "codex.exe");
+    if (has(alias)) return alias;
+    // MSIX package folders under %ProgramFiles%\WindowsApps (sorted descending so newest package version wins)
+    const progFiles = env.ProgramFiles ?? "C:\\Program Files";
+    for (const root of [join(progFiles, "WindowsApps"), winAppsUser]) {
+      let entries: string[] = [];
+      try { entries = listDir(root); } catch { continue; }
+      const pkgs = entries.filter((e) => /^OpenAI\.Codex_/i.test(e)).sort().reverse();
+      for (const pkg of pkgs) {
+        for (const rel of WIN_APP_REL) {
+          const f = join(root, pkg, rel);
+          if (has(f)) return f;
+        }
+      }
+    }
+    for (const rel of WIN_APP_REL) {
+      const f = join(localApp, "Programs", "Codex", rel);
+      if (has(f)) return f;
+    }
+    return null;
   }
   return null;
 }
