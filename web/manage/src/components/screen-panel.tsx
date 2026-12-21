@@ -184,6 +184,10 @@ export function ScreenPanel({ layout, pageId, update, orientation, onOrientation
             <p className="-mt-2 text-xs text-muted-foreground">{t("Swiping past the last page goes back to the first, and from the first to the last.")}</p>
             <SwitchRow id="s-dots" label={t("Hide the page dots")} checked={screen.hideDots === true} onChange={(v) => setScreen({ hideDots: v ? true : undefined })} />
             <p className="-mt-2 text-xs text-muted-foreground">{t("The dots show for a moment while you swipe, so you still see where you are.")}</p>
+            <Field label={t("Swipe sensitivity")} id="s-swipe" hint={t("Firm requires a longer or faster horizontal swipe, so taps do not turn pages by accident.")}>
+              <SegmentedControl size="sm" aria-label={t("Swipe sensitivity")} value={screen.swipeThreshold ?? "normal"} onValueChange={(v) => setScreen({ swipeThreshold: v === "firm" ? "firm" : undefined })}
+                options={[{ value: "normal", label: t("Normal") }, { value: "firm", label: t("Firm") }]} />
+            </Field>
           </Section>
 
           <Section title={t("When a button locks the computer")} hint={t("For the Lock computer button (ctrl+cmd+q), also inside a macro.")}>

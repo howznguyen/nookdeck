@@ -77,7 +77,7 @@ function Slider(props: { label: string; min: number; max: number; step?: number;
   const [drag, setDrag] = useState<number | null>(null)
   const v = drag !== null ? drag : props.value
   return (
-    <div class={'pd-cs__sl' + (props.disabled ? ' pd-cs__sl--off' : '')}>
+    <div class={'pd-cs__sl' + (props.disabled ? ' pd-cs__sl--off' : '')} data-no-swipe="1">
       <div class="pd-cs__slh">
         <span>{props.label}</span>
         <b>{Math.round(v)}{props.unit || ''}</b>
@@ -85,6 +85,7 @@ function Slider(props: { label: string; min: number; max: number; step?: number;
       <input
         class="pd-cs__rg"
         type="range"
+        data-no-swipe="1"
         min={props.min}
         max={props.max}
         step={props.step || 1}

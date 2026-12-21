@@ -242,6 +242,14 @@
 .pd-pager::-webkit-scrollbar {
   display: none;
 }
+/* Active while a touch starts inside a slider or [data-no-swipe] control so native horizontal scroll-snap cannot hijack the drag. */
+.pd-strip--noswipe {
+  overflow-x: hidden;
+  touch-action: pan-y;
+  -ms-touch-action: pan-y;
+  -webkit-scroll-snap-type: none;
+  scroll-snap-type: none;
+}
 .pd-page {
   -webkit-flex: 0 0 100%;
   flex: 0 0 100%;

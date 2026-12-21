@@ -16,7 +16,7 @@ import { ScreenLayer, ScreenSheet } from './screen'
 import { swapPreview } from './swap'
 import { LiveBadge, OnAirSign, OnAirTile } from './onair'
 import { liveView, signVisible, PEEK_MS, type LiveView } from './live-logic'
-import { DOTS_FLASH_MS, createSwipeSettle, dotsVisible, edgeWrap, supportsNativeSnapStop, swipeTarget, type SwipeSettle } from './page-logic'
+import { DOTS_FLASH_MS, SWIPE_SETTLE_MS, createSwipeSettle, dotsVisible, edgeWrap, isNoSwipeTarget, meetsSwipeThreshold, supportsNativeSnapStop, swipeTarget, type SwipeSettle, type SwipeThreshold } from './page-logic'
 import type { OnAirMsg } from '../../shared/onair'
 import { coreTileOf, previewSlot } from './plugin-logic'
 import { CameraView, setCameraBase } from './camera'
@@ -1127,6 +1127,7 @@ export function Deck(props: DeckProps) {
   useEffect(() => () => swipeGuard.reset(), [])
   const lastScroll = useRef(0)
   const pendScroll = useRef(0)
+  const firmTimerRef = useRef(0)
   const vpRef = useRef(vp)
   vpRef.current = vp
 
@@ -1270,6 +1271,8 @@ export function Deck(props: DeckProps) {
   const scrSet = st.layout && st.layout.theme ? st.layout.theme.screen : undefined
   const wrapRef = useRef(false)
   wrapRef.current = !!(scrSet && scrSet.wrap)
+  const swipeThresholdRef = useRef<SwipeThreshold | undefined>(undefined)
+  swipeThresholdRef.current = scrSet && scrSet.swipeThreshold === 'firm' ? 'firm' : undefined
   const hideDots = !!(scrSet && scrSet.hideDots)
   const [dotsUntil, setDotsUntil] = useState(0)
   const flashDots = () => {
@@ -1365,6 +1368,8 @@ export function Deck(props: DeckProps) {
     idxRef.current = i
     setPageIdx(i)
     window.clearTimeout(pendScroll.current)
+    window.clearTimeout(firmTimerRef.current)
+    firmTimerRef.current = 0
     let tries = 0
     const put = () => {
       const el = stripRef.current
@@ -1461,31 +1466,51 @@ export function Deck(props: DeckProps) {
     return () => clearTimeout(t)
   }, [active, vp.w, vp.h, rotated])
 
-  // a finger on the strip: no programmatic scroll writes until it lifts (and the fling has settled)
+  // a finger on the strip: no programmatic scroll writes until it lifts (and the fling has settled),
+  // and touches starting inside sliders / [data-no-swipe] lock horizontal strip scrolling until release.
   useEffect(() => {
     const s = stripRef.current
     if (!s) return
+    let noSwipe = false
+    const clearNoSwipe = () => {
+      if (!noSwipe) return
+      noSwipe = false
+      s.classList.remove('pd-strip--noswipe')
+    }
     const on = (e: TouchEvent) => {
+      window.clearTimeout(firmTimerRef.current)
+      firmTimerRef.current = 0
+      if (noSwipe || isNoSwipeTarget(e.target)) {
+        noSwipe = true
+        s.classList.add('pd-strip--noswipe')
+        return
+      }
       window.clearTimeout(pendScroll.current)
       swipeGuard.touchStart(e.touches ? e.touches.length : 1)
     }
     const off = (e: TouchEvent) => {
-      swipeGuard.touchEnd(e.touches ? e.touches.length : 0)
+      const rem = e.touches ? e.touches.length : 0
+      if (noSwipe) {
+        if (rem === 0) clearNoSwipe()
+        return
+      }
+      if (swipeGuard.isTouching()) swipeGuard.touchEnd(rem)
     }
-    s.addEventListener('touchstart', on, { passive: true })
-    s.addEventListener('touchend', off, { passive: true })
-    s.addEventListener('touchcancel', off, { passive: true })
+    s.addEventListener('touchstart', on, { capture: true, passive: true } as AddEventListenerOptions)
+    window.addEventListener('touchend', off, { capture: true, passive: true } as AddEventListenerOptions)
+    window.addEventListener('touchcancel', off, { capture: true, passive: true } as AddEventListenerOptions)
     return () => {
-      s.removeEventListener('touchstart', on)
-      s.removeEventListener('touchend', off)
-      s.removeEventListener('touchcancel', off)
+      clearNoSwipe()
+      s.removeEventListener('touchstart', on, true)
+      window.removeEventListener('touchend', off, true)
+      window.removeEventListener('touchcancel', off, true)
     }
   }, [st.status, st.layout])
 
   /**
    * Wrap around on the native (not rotated) strip: past the last page the browser cannot scroll, so a horizontal swipe there (started anywhere,
    * buttons and list tiles included: the touch bubbles to the strip) jumps to the first page, and back from the first to the last.
-   * Also shows hidden page dots for a moment when a finger goes down.
+   * Also applies the firm swipe threshold guard and shows hidden page dots for a moment when a finger goes down.
    */
   useEffect(() => {
     const s = stripRef.current
@@ -1493,8 +1518,12 @@ export function Deck(props: DeckProps) {
     let t0: { x: number; y: number; t: number; i: number } | null = null
     let last = { x: 0, y: 0 }
     const down = (e: TouchEvent) => {
+      window.clearTimeout(firmTimerRef.current)
+      firmTimerRef.current = 0
+      if (isNoSwipeTarget(e.target)) { t0 = null; return }
       flashDots()
-      if (e.touches.length !== 1 || !wrapRef.current) { t0 = null; return }
+      if (e.touches.length !== 1) { t0 = null; return }
+      if (!wrapRef.current && swipeThresholdRef.current !== 'firm') { t0 = null; return }
       const tg = e.target as HTMLElement | null
       if (tg && tg.closest && tg.closest('input, select, textarea, [data-noswipe]')) { t0 = null; return }
       const tt = e.touches[0]
@@ -1506,17 +1535,40 @@ export function Deck(props: DeckProps) {
     }
     const end = () => {
       if (!t0) return
+      const startI = t0.i
       const dx = last.x - t0.x
       const dy = last.y - t0.y
       const v = dx / Math.max(1, Date.now() - t0.t)
-      const j = edgeWrap(t0.i, pagesRef.current.length, dx, dy, v, wrapRef.current)
+      const thr = swipeThresholdRef.current
+      const j = edgeWrap(startI, pagesRef.current.length, dx, dy, v, wrapRef.current, thr)
       t0 = null
-      if (j < 0) return
-      swiped.current = Date.now()
-      window.setTimeout(() => {
-        swipeGuard.reset() // a wrap jump is wanted: settle() must not clamp it back to one page from the start
-        goTo(j, true)
-      }, 0)
+      if (j >= 0) {
+        swiped.current = Date.now()
+        window.setTimeout(() => {
+          swipeGuard.reset() // a wrap jump is wanted: settle() must not clamp it back to one page from the start
+          goTo(j, true)
+        }, 0)
+        return
+      }
+      if (thr === 'firm' && pagesRef.current.length > 1 && Math.abs(dx) > 4 && !meetsSwipeThreshold(dx, v, thr)) {
+        const snapBack = () => {
+          firmTimerRef.current = 0
+          if (swipeGuard.isTouching()) return
+          const el = stripRef.current
+          if (!el || !el.clientWidth) return
+          const targetX = startI * el.clientWidth
+          if (Math.abs(el.scrollLeft - targetX) > 1) {
+            swipeGuard.reset()
+            el.scrollLeft = targetX
+            if (idxRef.current !== startI) {
+              idxRef.current = startI
+              setPageIdx(startI)
+            }
+          }
+        }
+        snapBack()
+        firmTimerRef.current = window.setTimeout(snapBack, SWIPE_SETTLE_MS)
+      }
     }
     const click = (e: Event) => {
       if (Date.now() - swiped.current < 350) { e.stopPropagation(); e.preventDefault() }
@@ -1527,6 +1579,8 @@ export function Deck(props: DeckProps) {
     s.addEventListener('touchcancel', end, { passive: true })
     s.addEventListener('click', click, true)
     return () => {
+      window.clearTimeout(firmTimerRef.current)
+      firmTimerRef.current = 0
       s.removeEventListener('touchstart', down)
       s.removeEventListener('touchmove', move)
       s.removeEventListener('touchend', end)
@@ -1559,6 +1613,7 @@ export function Deck(props: DeckProps) {
     }
     const down = (e: TouchEvent) => {
       if (e.touches.length !== 1) { mode = -1; return }
+      if (isNoSwipeTarget(e.target)) { mode = -1; return }
       const tg = e.target as HTMLElement | null
       if (tg && tg.closest && tg.closest('input, select, textarea, [data-noswipe]')) { mode = -1; return }
       const f = frame(e.touches[0])
@@ -1576,7 +1631,8 @@ export function Deck(props: DeckProps) {
       dx = f.x - t0.x
       const dy = f.y - t0.y
       if (mode === 0) {
-        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+        const slop = swipeThresholdRef.current === 'firm' ? 20 : 10
+        if (Math.abs(dx) < slop && Math.abs(dy) < slop) return
         mode = Math.abs(dx) > Math.abs(dy) ? 1 : -1
       }
       if (mode === 1) {
@@ -1595,8 +1651,9 @@ export function Deck(props: DeckProps) {
       swiped.current = Date.now()
       const w = s.clientWidth
       let i = startI
-      if (dx < -40 || (dx < -15 && v < -0.4)) i = swipeTarget(i, 1, pagesRef.current.length, wrapRef.current)
-      else if (dx > 40 || (dx > 15 && v > 0.4)) i = swipeTarget(i, -1, pagesRef.current.length, wrapRef.current)
+      if (meetsSwipeThreshold(dx, v, swipeThresholdRef.current)) {
+        i = swipeTarget(i, dx < 0 ? 1 : -1, pagesRef.current.length, wrapRef.current)
+      }
       if (i !== idxRef.current) goTo(i, true)
       else s.scrollLeft = i * w
     }
@@ -1649,6 +1706,7 @@ export function Deck(props: DeckProps) {
       mode = 0
       el = null
       if (e.touches.length !== 1) return
+      if (isNoSwipeTarget(e.target)) return
       const tg = e.target as HTMLElement | null
       if (tg && tg.closest && tg.closest('input, [data-noswipe]')) return
       el = find(tg)

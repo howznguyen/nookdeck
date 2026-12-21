@@ -1,5 +1,57 @@
 /** Pure logic for page swiping and the page dots. No DOM, ES5-safe for Safari 12. */
 
+export type SwipeThreshold = 'normal' | 'firm'
+
+export interface SwipeMetrics {
+  dist: number
+  fastDist: number
+  vel: number
+}
+
+/** Horizontal swipe distance (px) and flick velocity (px/ms) thresholds for normal vs firm sensitivity. */
+export function swipeMetrics(threshold?: SwipeThreshold): SwipeMetrics {
+  if (threshold === 'firm') return { dist: 95, fastDist: 50, vel: 0.7 }
+  return { dist: 50, fastDist: 20, vel: 0.4 }
+}
+
+/** True when a horizontal drag (dx px, v px/ms) meets the configured swipe threshold. */
+export function meetsSwipeThreshold(dx: number, v: number, threshold?: SwipeThreshold): boolean {
+  const m = swipeMetrics(threshold)
+  const adx = Math.abs(dx)
+  return adx > m.dist || (adx > m.fastDist && Math.abs(v) > m.vel)
+}
+
+/**
+ * True when a touch event started inside a slider or explicit no-swipe control, so page swipes must not hijack the drag.
+ * Walks up parentElement/parentNode without using Element.closest() so text nodes and Safari 12 never throw.
+ */
+export function isNoSwipeTarget(target: EventTarget | null): boolean {
+  let node = target as any
+  while (node) {
+    if (typeof node.tagName === 'string') {
+      const tag = node.tagName.toUpperCase()
+      if (tag === 'INPUT') {
+        const type = typeof node.type === 'string'
+          ? node.type.toLowerCase()
+          : (typeof node.getAttribute === 'function' ? String(node.getAttribute('type') || '').toLowerCase() : '')
+        if (type === 'range') return true
+      }
+      if (typeof node.hasAttribute === 'function') {
+        if (node.hasAttribute('data-no-swipe') || node.hasAttribute('data-noswipe')) return true
+      }
+      if (typeof node.getAttribute === 'function') {
+        const noSwipe = node.getAttribute('data-no-swipe')
+        if (noSwipe !== null && noSwipe !== undefined) return true
+        const legacyNoSwipe = node.getAttribute('data-noswipe')
+        if (legacyNoSwipe !== null && legacyNoSwipe !== undefined) return true
+        if (node.getAttribute('role') === 'slider') return true
+      }
+    }
+    node = node.parentElement || (node.parentNode && node.parentNode !== node ? node.parentNode : null)
+  }
+  return false
+}
+
 /**
  * The page a swipe lands on. dir +1 = next page (swipe left), -1 = previous (swipe right). With wrap, next from the last page is the first
  * and previous from the first is the last; without it the ends stay put. One page (or none): always 0.
@@ -17,11 +69,10 @@ export function swipeTarget(i: number, dir: number, n: number, wrap: boolean): n
  * A swipe past the first or last page of the native (non-rotated) strip, where the browser cannot scroll further: the jump to make, or -1.
  * dx = finger movement in px (negative = left), dy = vertical, v = speed px/ms. Only a mostly horizontal drag counts.
  */
-export function edgeWrap(i: number, n: number, dx: number, dy: number, v: number, wrap: boolean): number {
+export function edgeWrap(i: number, n: number, dx: number, dy: number, v: number, wrap: boolean, threshold?: SwipeThreshold): number {
   if (!wrap || n <= 1) return -1
   if (Math.abs(dx) < Math.abs(dy) * 1.5) return -1
-  const far = Math.abs(dx) > 50 || (Math.abs(dx) > 20 && Math.abs(v) > 0.4)
-  if (!far) return -1
+  if (!meetsSwipeThreshold(dx, v, threshold)) return -1
   if (i >= n - 1 && dx < 0) return 0
   if (i <= 0 && dx > 0) return n - 1
   return -1

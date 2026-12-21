@@ -273,6 +273,8 @@ export interface ScreenSettings {
   wrap?: boolean
   /** hide the page dots (they show for a moment while swiping); missing = shown */
   hideDots?: boolean
+  /** horizontal swipe sensitivity: normal (default) or firm */
+  swipeThreshold?: 'normal' | 'firm'
   /** after a button that locks the computer: this phone goes black (default), every phone, or none (the agent sends {type:'sleep'}) */
   lockSleep?: 'phone' | 'all' | 'off'
   standby?: {

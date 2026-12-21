@@ -279,6 +279,8 @@ export type LiteMode = "auto" | "on" | "off";
 export const LITE_MODES: LiteMode[] = ["auto", "on", "off"];
 export type StandbyStyle = "digital" | "analog" | "words";
 export const STANDBY_STYLES: StandbyStyle[] = ["digital", "analog", "words"];
+export type SwipeThreshold = "normal" | "firm";
+export const SWIPE_THRESHOLDS: SwipeThreshold[] = ["normal", "firm"];
 
 export interface StandbySettings {
   enabled: boolean;      // default false
@@ -303,6 +305,8 @@ export interface ScreenSettings {
   wrap?: boolean;
   /** Hide the page dots; they show for a moment while swiping. Missing = shown. */
   hideDots?: boolean;
+  /** Horizontal swipe sensitivity for page turns: normal (default, omitted) or firm. */
+  swipeThreshold?: SwipeThreshold;
   /** After a button that locks the computer: the phone that pressed it goes black (default), every phone, or none. */
   lockSleep?: LockSleep;
   /** The screenshot tool of buttons that do not pick their own. Missing = the first installed known app, else the system tool. */
@@ -776,6 +780,7 @@ function validateScreen(v: any): ScreenSettings | undefined {
   if (v.burnInShift !== undefined) out.burnInShift = bool(v.burnInShift, "theme.screen.burnInShift");
   if (v.wrap !== undefined) out.wrap = bool(v.wrap, "theme.screen.wrap");
   if (v.hideDots !== undefined) out.hideDots = bool(v.hideDots, "theme.screen.hideDots");
+  if (v.swipeThreshold === "firm") out.swipeThreshold = "firm";
   if (v.lockSleep !== undefined) {
     if (!LOCK_SLEEP.includes(v.lockSleep)) throw new Error(`theme.screen.lockSleep must be one of ${LOCK_SLEEP.join(", ")}`);
     out.lockSleep = v.lockSleep;

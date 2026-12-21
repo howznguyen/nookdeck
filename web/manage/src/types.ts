@@ -277,6 +277,8 @@ export interface ScreenSettings {
   wrap?: boolean;
   /** Hide the page dots; they show for a moment while swiping. Missing = shown. */
   hideDots?: boolean;
+  /** Horizontal swipe sensitivity for page turns: normal (default, omitted) or firm. */
+  swipeThreshold?: "normal" | "firm";
   /** After a button that locks the computer: the phone that pressed it goes black (default), every phone, or none. */
   lockSleep?: "phone" | "all" | "off";
   /** the screenshot tool of buttons that do not pick their own; missing = the first installed known app, else the system tool */

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSwipeSettle, dotsVisible, edgeWrap, swipeTarget, DOTS_FLASH_MS, SWIPE_SETTLE_MS } from "../web/deck/src/page-logic";
+import { createSwipeSettle, dotsVisible, edgeWrap, isNoSwipeTarget, meetsSwipeThreshold, swipeMetrics, swipeTarget, DOTS_FLASH_MS, SWIPE_SETTLE_MS } from "../web/deck/src/page-logic";
 import { fitTextSize, textEm } from "../web/deck/src/now-playing-utils";
 import { isLockAction, isLockKeys, sleepTargets } from "../web/shared/lock";
 
@@ -47,6 +47,74 @@ describe("edgeWrap: a swipe past the end of the native strip", () => {
     expect(edgeWrap(2, 3, -80, 90, -1, true)).toBe(-1);
     expect(edgeWrap(0, 1, -80, 0, -1, true)).toBe(-1);
     expect(edgeWrap(2, 3, -80, 0, -1, false)).toBe(-1);
+  });
+  test("normal vs firm swipeThreshold metrics and edgeWrap behavior", () => {
+    expect(swipeMetrics()).toEqual({ dist: 50, fastDist: 20, vel: 0.4 });
+    expect(swipeMetrics("normal")).toEqual({ dist: 50, fastDist: 20, vel: 0.4 });
+    expect(swipeMetrics("firm")).toEqual({ dist: 95, fastDist: 50, vel: 0.7 });
+
+    // A medium drag (80px, slow) wraps on normal but not on firm
+    expect(edgeWrap(2, 3, -80, 0, -0.2, true, "normal")).toBe(0);
+    expect(edgeWrap(2, 3, -80, 0, -0.2, true, "firm")).toBe(-1);
+    // A long firm drag (>95px) wraps on firm in both directions
+    expect(edgeWrap(2, 3, -100, 0, -0.2, true, "firm")).toBe(0);
+    expect(edgeWrap(0, 3, 100, 0, 0.2, true, "firm")).toBe(2);
+
+    // A short fast flick (30px, 0.8px/ms) wraps on normal but not on firm
+    expect(edgeWrap(2, 3, -30, 0, -0.8, true, "normal")).toBe(0);
+    expect(edgeWrap(2, 3, -30, 0, -0.8, true, "firm")).toBe(-1);
+    // A medium fast flick (>50px, >0.7px/ms) wraps on firm
+    expect(edgeWrap(2, 3, -60, 0, -0.8, true, "firm")).toBe(0);
+    expect(edgeWrap(2, 3, -60, 0, -0.5, true, "firm")).toBe(-1);
+
+    // meetsSwipeThreshold mirrors the same normal vs firm boundary
+    expect(meetsSwipeThreshold(-80, -0.2, "normal")).toBe(true);
+    expect(meetsSwipeThreshold(-80, -0.2, "firm")).toBe(false);
+    expect(meetsSwipeThreshold(-100, -0.2, "firm")).toBe(true);
+    expect(meetsSwipeThreshold(60, 0.8, "firm")).toBe(true);
+  });
+});
+
+describe("isNoSwipeTarget: guard sliders and [data-no-swipe] controls from page swipes", () => {
+  const el = (tagName: string, attrs: Record<string, string> = {}, parentElement: any = null, extra: Record<string, unknown> = {}) => ({
+    tagName,
+    parentElement,
+    hasAttribute: (k: string) => Object.prototype.hasOwnProperty.call(attrs, k),
+    getAttribute: (k: string) => (Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null),
+    ...extra,
+  });
+
+  test("matches input[type=range], [role=slider], and [data-no-swipe]", () => {
+    expect(isNoSwipeTarget(el("INPUT", { type: "range" }, null, { type: "range" }) as any)).toBe(true);
+    expect(isNoSwipeTarget(el("input", { type: "range" }) as any)).toBe(true);
+    expect(isNoSwipeTarget(el("DIV", { role: "slider" }) as any)).toBe(true);
+    expect(isNoSwipeTarget(el("DIV", { "data-no-swipe": "1" }) as any)).toBe(true);
+    expect(isNoSwipeTarget(el("DIV", { "data-no-swipe": "" }) as any)).toBe(true);
+    expect(isNoSwipeTarget(el("DIV", { "data-noswipe": "1" }) as any)).toBe(true);
+  });
+
+  test("walks up parentElement for nested child elements and text nodes without crashing", () => {
+    const slider = el("DIV", { role: "slider" });
+    const track = el("DIV", { class: "pd-npl__track" }, slider);
+    const thumb = el("SPAN", { class: "pd-npl__thumb" }, track);
+    expect(isNoSwipeTarget(thumb as any)).toBe(true);
+
+    const wrapper = el("DIV", { "data-no-swipe": "1" });
+    const label = el("SPAN", {}, wrapper);
+    // Text node has no tagName, getAttribute, or closest()
+    const textNode = { nodeType: 3, parentElement: label };
+    expect(isNoSwipeTarget(textNode as any)).toBe(true);
+  });
+
+  test("returns false for null, normal buttons, tiles, and non-range inputs", () => {
+    expect(isNoSwipeTarget(null)).toBe(false);
+    const grid = el("DIV", { class: "pd-grid" });
+    const tile = el("BUTTON", { class: "pd-tile" }, grid);
+    const icon = el("SPAN", { class: "pd-ios__sq" }, tile);
+    expect(isNoSwipeTarget(icon as any)).toBe(false);
+    expect(isNoSwipeTarget(tile as any)).toBe(false);
+    expect(isNoSwipeTarget(el("INPUT", { type: "text" }, grid, { type: "text" }) as any)).toBe(false);
+    expect(isNoSwipeTarget({ nodeType: 3, parentElement: tile } as any)).toBe(false);
   });
 });
 
@@ -253,11 +321,17 @@ describe("lock sleeps the phone", () => {
   });
 });
 
-describe("theme.screen: wrap, hideDots, lockSleep", async () => {
+describe("theme.screen: wrap, hideDots, lockSleep, swipeThreshold", async () => {
   const { validateLayout } = await import("../src/config");
   const lay = (screen: any) => ({ version: 1, theme: { screen }, pages: [{ id: "p", name: "P", columns: 4, rows: 3, items: [] }] });
   test("kept when valid", () => {
-    expect(validateLayout(lay({ wrap: true, hideDots: true, lockSleep: "all" })).theme!.screen).toMatchObject({ wrap: true, hideDots: true, lockSleep: "all" });
+    expect(validateLayout(lay({ wrap: true, hideDots: true, lockSleep: "all", swipeThreshold: "firm" })).theme!.screen).toMatchObject({ wrap: true, hideDots: true, lockSleep: "all", swipeThreshold: "firm" });
+  });
+  test("swipeThreshold omits default normal and strips invalid values", () => {
+    expect(validateLayout(lay({ swipeThreshold: "normal" })).theme!.screen!.swipeThreshold).toBeUndefined();
+    expect(validateLayout(lay({ swipeThreshold: "firm" })).theme!.screen!.swipeThreshold).toBe("firm");
+    expect(validateLayout(lay({ swipeThreshold: "ultra" })).theme!.screen!.swipeThreshold).toBeUndefined();
+    expect(validateLayout(lay({ swipeThreshold: 123 })).theme!.screen!.swipeThreshold).toBeUndefined();
   });
   test("refused when the type is wrong", () => {
     expect(() => validateLayout(lay({ wrap: "yes" }))).toThrow(/wrap/);

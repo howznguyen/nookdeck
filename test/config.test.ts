@@ -212,9 +212,16 @@ describe("theme.screen and layout.alarms", () => {
   });
 
   test("screen round-trips and fills standby/dim defaults", () => {
-    const l = validateLayout(withScreen({ lite: "on", keepAwake: false, standby: { enabled: true }, dim: { from: "22:30", to: "06:30", junk: 1 }, extra: 1 }));
-    expect(l.theme?.screen).toEqual({ lite: "on", keepAwake: false, standby: { enabled: true, afterMin: 5, style: "digital" }, dim: { level: 0.6, from: "22:30", to: "06:30" } });
+    const l = validateLayout(withScreen({ lite: "on", keepAwake: false, swipeThreshold: "firm", standby: { enabled: true }, dim: { from: "22:30", to: "06:30", junk: 1 }, extra: 1 }));
+    expect(l.theme?.screen).toEqual({ lite: "on", keepAwake: false, swipeThreshold: "firm", standby: { enabled: true, afterMin: 5, style: "digital" }, dim: { level: 0.6, from: "22:30", to: "06:30" } });
     expect(validateLayout(JSON.parse(JSON.stringify(l)))).toEqual(l);
+  });
+
+  test("screen swipeThreshold omits normal and strips invalid values", () => {
+    expect(validateLayout(withScreen({ swipeThreshold: "firm" })).theme?.screen?.swipeThreshold).toBe("firm");
+    expect(validateLayout(withScreen({ swipeThreshold: "normal" })).theme?.screen?.swipeThreshold).toBeUndefined();
+    expect(validateLayout(withScreen({ swipeThreshold: "loose" })).theme?.screen?.swipeThreshold).toBeUndefined();
+    expect(validateLayout(withScreen({ swipeThreshold: true })).theme?.screen?.swipeThreshold).toBeUndefined();
   });
 
   test("screen rejects bad values", () => {
