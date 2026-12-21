@@ -1,3 +1,27 @@
+## Nookdeck 0.8.0
+
+Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
+
+### New
+
+- **Audio devices switcher widget.** Switch your computer's default audio output (speakers, headphones, monitor) and microphone directly from your phone across macOS (native CoreAudio), Windows (CoreAudio COM), and Linux (PulseAudio/PipeWire via `pactl`), with a compact sheet picker on small tiles and inline switcher rows on larger tiles.
+- **Pomodoro & Quick Timer widget with Dither look.** Run Pomodoro focus/break sessions or quick countdowns locally on the phone with chime alerts, optional wait-for-tap phase transitions, a 7-day focus minutes mini chart, and Nookdeck's signature Bayer ordered-dither countdown style alongside the clean Knowns UI look.
+- **Computer battery metric, display brightness control, and Dither bar chart.** Monitor laptop battery percentage, charging state, and time remaining across macOS, Windows, and Linux; control built-in and DDC/CI external monitor brightness (Windows WMI/DXVA2, Linux sysfs/`ddcutil`, macOS built-in/`m1ddc`) with 250 ms debounce; and pick the new Bayer ordered-dither bar look on metric and brightness tiles.
+- **Auto night mode synced with PC idle + Dither standby clock.** Automatically dim, enter standby clock, or sleep the phone when your computer goes idle and wake it back up as soon as PC input resumes (zero polling when disabled or when no phone is connected). Adds a new **Dither** style to the full-screen standby clock.
+- **Hidden sub-pages and optional Page Navigation Rail.** Mark pages as hidden from horizontal swiping (ideal for app-specific shortcut sub-pages opened from a button, with an automatic Back bar) and optionally enable a one-tap left, right, or bottom navigation rail on the deck.
+- **Viewport-based grid recommendation and offline device preview sizing.** Paired devices now keep their last reported screen dimensions even while offline, and Manage UI suggests a one-click recommended `columns x rows` grid matched to the previewed phone or tablet.
+- **AI Sessions: active subagents and single-column list view.** See active Claude Code subagents (role, state, live elapsed time; metadata only, never prompt text) nested under each session, plus a compact single-column list layout option.
+- **Now Playing improvements.** Show the active media source/browser label cleanly, fit 16:9 YouTube thumbnails uncropped in Square cover mode with a blurred backdrop (`artworkFit: "contain"`), and jump `-10s` / `+30s` on seekable tracks across macOS, Linux, and Windows.
+- **Swipe polish and slider guard.** Dragging horizontal sliders (volume, brightness, Home Assistant controls) no longer triggers page swipes, and Screen settings now includes a **Swipe sensitivity** (`Normal` / `Firm`) option.
+- **Inline release changelog in Update UI.** Preview what is new directly inside the Manage UI update banner and About card before updating.
+
+### Fixed
+
+- **Laptop battery drain & idle CPU overhead.** System stats now poll only while at least one phone is connected (or an enabled `cpu-above` automation rule needs it), and GPU polling (`nvidia-smi`) is skipped completely when no GPU widget is in the layout.
+- **Updater stall protection.** `nookdeck update` now aborts and retries downloads that stall for 30 seconds instead of hanging indefinitely.
+- **Windows Codex Desktop (MSIX) CLI discovery.** Live Codex quota now locates `codex.exe` inside Microsoft Store / MSIX (`WindowsApps`) and standard Windows desktop installs even when `codex` is not on `PATH`.
+- **macOS shifted number-row hotkeys.** Hotkeys using `! @ # $ % ^ & * ( )` now map cleanly to ANSI digit key codes with the Shift modifier on macOS.
+
 ## Nookdeck 0.7.13
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
