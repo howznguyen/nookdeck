@@ -296,4 +296,13 @@ export const ZH: { [en: string]: string } = {
   "Needs built-in display, m1ddc, or ddcutil": "需要内置显示器、m1ddc 或 ddcutil",
   "Brightness down": "降低亮度",
   "Brightness up": "提高亮度",
+  "Timer": "计时器",
+  "Focus": "专注",
+  "Break": "休息",
+  "Long break": "长休息",
+  "Tap to start": "点击开始",
+  "Reset": "重置",
+  "Skip": "跳过",
+  "7-day focus": "7 天专注记录",
+  "7d focus": "7 天专注",
 }

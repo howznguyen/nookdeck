@@ -320,4 +320,13 @@ export const PT: { [en: string]: string } = {
   "Needs built-in display, m1ddc, or ddcutil": "Requer tela integrada, m1ddc ou ddcutil",
   "Brightness down": "Diminuir brilho",
   "Brightness up": "Aumentar brilho",
+  "Timer": "Temporizador",
+  "Focus": "Foco",
+  "Break": "Pausa",
+  "Long break": "Pausa longa",
+  "Tap to start": "Toque para iniciar",
+  "Reset": "Redefinir",
+  "Skip": "Pular",
+  "7-day focus": "Foco 7 dias",
+  "7d focus": "7 d",
 };

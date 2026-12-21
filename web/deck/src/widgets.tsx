@@ -9,6 +9,7 @@ import { DitherBar, Donut, MeterBar, windowSeries } from './metric-charts'
 import { NowPlayingTile } from './now-playing'
 import { BrightnessTile } from './brightness-tile'
 import { ClockWidget } from './clocks'
+import { TimerTile } from './timer-tile'
 import { PluginTile } from './plugin'
 import { clockWeatherOf, sampleWeatherSlot, type PluginSlot } from './plugin-logic'
 import { EntityTile } from './entity'
@@ -19,7 +20,7 @@ import { StatTile, batterySubLines } from './stats-tile'
 import { AudioTile } from './audio-tile'
 import { AnimatedNumber, BAND_COLOR, DeltaPill, Gauge, type Band } from './knowns'
 import { tint, chartColor } from './theme'
-import type { AiData, AudioDevice, AudioOptions, BrightnessOptions, ClockOptions, DisplayInfo, MetricOptions, QuotaOptions, SessionsOptions, EntityOptions, WeatherOptions, PushOptions, WeatherData, PushedValue, Notice, HassEntity, IconAssets, Media, MediaArtwork, MediaArtworkFit, MediaCommand, Stats, WidgetKind } from './types'
+import type { AiData, AudioDevice, AudioOptions, BrightnessOptions, ClockOptions, TimerOptions, DisplayInfo, MetricOptions, QuotaOptions, SessionsOptions, EntityOptions, WeatherOptions, PushOptions, WeatherData, PushedValue, Notice, HassEntity, IconAssets, Media, MediaArtwork, MediaArtworkFit, MediaCommand, Stats, WidgetKind } from './types'
 
 /** Live widgets: clock, cpu, memory, network, load, uptime, nowplaying. Sizes come from the tile (tw/th in px). */
 
@@ -54,9 +55,11 @@ export const DEFAULT_COLOR: { [k: string]: string } = {
   uptime: '#7c9fd0',
   clock: '#8b8b94',
   audio: '#22d3ee',
+  timer: '#f97316',
 }
 const LABEL: { [k: string]: string } = {
   clock: 'Clock',
+  timer: 'Timer',
   cpu: 'CPU',
   gpu: 'GPU',
   memory: 'RAM',
@@ -90,6 +93,7 @@ function fmtUptime(s: number, compact: boolean) {
 }
 
 export interface WidgetProps {
+  id?: string
   kind: WidgetKind | string
   stats: Stats | null
   hist: Hist
@@ -108,6 +112,7 @@ export interface WidgetProps {
   textColor?: string
   provider?: string
   clock?: ClockOptions
+  timer?: TimerOptions
   metric?: MetricOptions
   brightness?: BrightnessOptions
   displays?: DisplayInfo[]
@@ -152,6 +157,7 @@ export interface WidgetProps {
 
 export function Widget(props: WidgetProps) {
   if (props.kind === 'clock') return <ClockWidget tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} textColor={props.textColor} color={props.color} opts={props.clock} wx={props.clock && props.clock.style === 'weather' ? clockWeatherOf(props.preview ? sampleWeatherSlot() : props.plug, props.clock.weather && props.clock.weather.units ? (props.clock.weather.units === 'imperial' ? 'F' : 'C') : tempUnit()) : null} assets={props.assets} preview={props.preview} />
+  if (props.kind === 'timer') return <TimerTile id={props.id || 'timer'} opts={props.timer} tw={props.tw} th={props.th} cw={props.cw} ch={props.ch} scale={props.scale} showLabel={props.showLabel} color={props.color} textColor={props.textColor} label={props.label} preview={props.preview} />
   if (props.kind === 'entity' && props.entity && props.entity.id.indexOf('camera.') === 0) return <CameraTile id={props.entity.id} cfg={props.entity} ent={props.hassEnt} connected={props.hassConnected !== false} showLabel={props.showLabel} preview={props.preview} />
   if (props.kind === 'entity' && props.entity) return <EntityTile id={props.entity.id} cfg={props.entity} ent={props.hassEnt} forceOn={props.hassForceOn} pend={props.entPend} onStep={props.onStep} onLight={props.onLight} connected={props.hassConnected !== false} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} color={props.color} textColor={props.textColor} assets={props.assets} />
   // the legacy weather and quota tiles are core plugins: when the plugin is off or missing, say so instead of showing stale data

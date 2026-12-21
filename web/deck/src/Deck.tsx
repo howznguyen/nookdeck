@@ -708,6 +708,7 @@ export function Tile(props: {
           <OnAirTile onair={props.onair} cw={item.w || 1} ch={item.h || 1} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.tt.showLabels && !item.hideLabel} label={item.label} />
         ) : (
         <Widget
+          id={item.id}
           kind={core ? core.kind : item.widget || 'clock'}
           stats={stats}
           hist={props.hist}
@@ -727,6 +728,7 @@ export function Tile(props: {
           textColor={item.textColor || (wInk ? wColor : undefined)}
           provider={core ? core.provider : item.provider}
           clock={item.clock}
+          timer={item.timer}
           metric={item.metric}
           brightness={item.brightness}
           displays={props.displays}

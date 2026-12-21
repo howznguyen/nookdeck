@@ -74,7 +74,7 @@ export type SoundMode = "overlap" | "restart" | "toggle";
 export const SOUND_ID_RE = /^snd:[a-f0-9]{16}$/;
 
 /** nowplaying = current track + transport + volume (agent sends {type:"media"}); network = rx/tx rates; audio = output & mic switcher. */
-export type WidgetKind = "clock" | "cpu" | "gpu" | "memory" | "battery" | "brightness" | "uptime" | "load" | "network" | "nowplaying" | "quota" | "sessions" | "entity" | "weather" | "value" | "notifications" | "plugin" | "onair" | "audio";
+export type WidgetKind = "clock" | "timer" | "cpu" | "gpu" | "memory" | "battery" | "brightness" | "uptime" | "load" | "network" | "nowplaying" | "quota" | "sessions" | "entity" | "weather" | "value" | "notifications" | "plugin" | "onair" | "audio";
 
 export type AudioShow = "both" | "output" | "input";
 export const AUDIO_SHOWS: AudioShow[] = ["both", "output", "input"];
@@ -110,7 +110,7 @@ export interface ItemStyle {
 
 export type Item =
   | ({ id: string; kind: "button"; label: string; icon?: string; color?: string; action?: Action } & Size & ItemStyle)
-  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; brightness?: BrightnessOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; audio?: AudioOptions; plugin?: PluginRef; /** On Air tiles only: "Tap turns On Air on or off" ({type:"onair"}) */ action?: Action } & Size & ItemStyle);
+  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; timer?: TimerOptions; metric?: MetricOptions; brightness?: BrightnessOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; audio?: AudioOptions; plugin?: PluginRef; /** On Air tiles only: "Tap turns On Air on or off" ({type:"onair"}) */ action?: Action } & Size & ItemStyle);
 
 export type SessionsLayout = "auto" | "list";
 export const SESSIONS_LAYOUTS: SessionsLayout[] = ["auto", "list"];
@@ -214,6 +214,23 @@ export interface ClockOptions {
   zones?: string[];        // world style: up to 4 extra IANA zones
   label?: string;          // optional caption, e.g. "Tokyo"
   weather?: WeatherOptions; // weather style: where and how to fetch (same shape as the weather widget's options)
+}
+
+export type TimerMode = "pomodoro" | "quick";
+export const TIMER_MODES: TimerMode[] = ["pomodoro", "quick"];
+export type TimerStyle = "clean" | "dither";
+export const TIMER_STYLES: TimerStyle[] = ["clean", "dither"];
+export interface TimerOptions {
+  mode?: TimerMode;       // default "pomodoro"
+  style?: TimerStyle;     // default "clean"
+  workMin?: number;       // 1..120, default 25
+  breakMin?: number;      // 1..60, default 5
+  longBreakMin?: number;  // 1..60, default 15
+  presets?: number[];     // quick timer minute presets (up to 4, 1..180), default [5, 15, 25]
+  waitForTap?: boolean;   // wait for user tap before starting next pomodoro phase, default true
+  sound?: AlarmSound;     // "chime" | "birds" | "soft" | "none", default "chime"
+  showHistory?: boolean;  // show 7-day focus minutes mini chart when tile fits, default true
+  label?: string;
 }
 
 /** Overrides of the deck's design tokens (Knowns look). Unset fields use the built-in token values. */
@@ -433,7 +450,7 @@ const DEVICES_FILE = join(HOME, "devices.json");
 export const ACTION_TYPES = ["open", "hotkey", "type", "shell", "media", "volume", "page", "sound", "sound-stop", "lock", "screenshot", "hass", "macro", "plugin", "onair", "mic", "camera"] as const;
 /** The On Air tile's sizes (w x h). */
 export const ONAIR_SIZES = ["1x1", "2x1", "2x2"];
-export const WIDGET_KINDS: WidgetKind[] = ["clock", "cpu", "gpu", "memory", "battery", "brightness", "uptime", "load", "network", "nowplaying", "quota", "sessions", "entity", "weather", "value", "notifications", "plugin", "onair", "audio"];
+export const WIDGET_KINDS: WidgetKind[] = ["clock", "timer", "cpu", "gpu", "memory", "battery", "brightness", "uptime", "load", "network", "nowplaying", "quota", "sessions", "entity", "weather", "value", "notifications", "plugin", "onair", "audio"];
 
 export function defaultLayout(): Layout {
   return {
@@ -997,6 +1014,36 @@ function clockOptions(c: any, where: string): ClockOptions | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+function timerOptions(t: any, where: string): TimerOptions | undefined {
+  if (t === undefined || t === null) return undefined;
+  if (typeof t !== "object" || Array.isArray(t)) throw new Error(`${where} must be an object`);
+  const out: TimerOptions = {};
+  if (t.mode !== undefined) {
+    if (!TIMER_MODES.includes(t.mode)) throw new Error(`${where}.mode must be one of ${TIMER_MODES.join(", ")}`);
+    out.mode = t.mode;
+  }
+  if (t.style !== undefined) {
+    if (!TIMER_STYLES.includes(t.style)) throw new Error(`${where}.style must be one of ${TIMER_STYLES.join(", ")}`);
+    out.style = t.style;
+  }
+  if (t.workMin !== undefined) out.workMin = num(t.workMin, `${where}.workMin`, 1, 120);
+  if (t.breakMin !== undefined) out.breakMin = num(t.breakMin, `${where}.breakMin`, 1, 60);
+  if (t.longBreakMin !== undefined) out.longBreakMin = num(t.longBreakMin, `${where}.longBreakMin`, 1, 60);
+  if (t.presets !== undefined) {
+    if (!Array.isArray(t.presets) || t.presets.length < 1 || t.presets.length > 4) throw new Error(`${where}.presets must be a list of 1 to 4 minute values`);
+    const ps = t.presets.map((m: unknown, i: number) => num(m, `${where}.presets[${i}]`, 1, 180));
+    out.presets = [...new Set<number>(ps)];
+  }
+  if (t.waitForTap !== undefined) out.waitForTap = bool(t.waitForTap, `${where}.waitForTap`);
+  if (t.sound !== undefined) {
+    if (!ALARM_SOUNDS.includes(t.sound)) throw new Error(`${where}.sound must be one of ${ALARM_SOUNDS.join(", ")}`);
+    out.sound = t.sound;
+  }
+  if (t.showHistory !== undefined) out.showHistory = bool(t.showHistory, `${where}.showHistory`);
+  if (t.label !== undefined && t.label !== "") out.label = str(t.label, `${where}.label`).slice(0, 40);
+  return Object.keys(out).length ? out : undefined;
+}
+
 function mediaOptions(v: any, where: string): MediaOptions | undefined {
   if (v === undefined || v === null) return undefined;
   if (typeof v !== "object" || Array.isArray(v)) throw new Error(`${where} must be an object`);
@@ -1293,6 +1340,7 @@ export function validateLayout(raw: any): Layout {
         }
         if (it.widget === "quota" && !provider) throw new Error(`${w}: a quota widget needs a provider`);
         const clock = it.widget === "clock" ? clockOptions(it.clock, `${w}.clock`) : undefined;
+        const timer = it.widget === "timer" ? timerOptions(it.timer, `${w}.timer`) : undefined;
         const metric = (METRIC_WIDGETS as readonly string[]).includes(it.widget) ? metricOptions(it.metric, it.widget, `${w}.metric`) : undefined;
         const brightness = it.widget === "brightness" ? brightnessOptions(it.brightness, `${w}.brightness`) : undefined;
         const quota = it.widget === "quota" ? quotaOptions(it.quota, `${w}.quota`) : undefined;
@@ -1343,7 +1391,7 @@ export function validateLayout(raw: any): Layout {
           action = validateAction(it.action, w);
           if (action.type !== "onair") throw new Error(`${w}.action: an On Air tile can only run an On Air action`);
         }
-        return { id: itemId, kind: "widget", widget: it.widget, color, ...(action ? { action } : {}), ...(plugin ? { plugin } : {}), ...(provider ? { provider } : {}), ...(clock ? { clock } : {}), ...(metric ? { metric } : {}), ...(brightness ? { brightness } : {}), ...(quota ? { quota } : {}), ...(sessions ? { sessions } : {}), ...(entity ? { entity } : {}), ...(weather ? { weather } : {}), ...(push ? { push } : {}), ...(media ? { media } : {}), ...(audio ? { audio } : {}), ...size, ...itemStyle(it, w) };
+        return { id: itemId, kind: "widget", widget: it.widget, color, ...(action ? { action } : {}), ...(plugin ? { plugin } : {}), ...(provider ? { provider } : {}), ...(clock ? { clock } : {}), ...(timer ? { timer } : {}), ...(metric ? { metric } : {}), ...(brightness ? { brightness } : {}), ...(quota ? { quota } : {}), ...(sessions ? { sessions } : {}), ...(entity ? { entity } : {}), ...(weather ? { weather } : {}), ...(push ? { push } : {}), ...(media ? { media } : {}), ...(audio ? { audio } : {}), ...size, ...itemStyle(it, w) };
       }
       if (it.kind === "button") {
         return {

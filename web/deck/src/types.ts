@@ -20,7 +20,7 @@ export type Action =
   | MicAction
   | CameraAction
 
-export type WidgetKind = 'clock' | 'cpu' | 'gpu' | 'memory' | 'battery' | 'brightness' | 'uptime' | 'load' | 'network' | 'nowplaying' | 'quota' | 'sessions' | 'entity' | 'weather' | 'value' | 'notifications' | 'plugin' | 'onair' | 'audio'
+export type WidgetKind = 'clock' | 'timer' | 'cpu' | 'gpu' | 'memory' | 'battery' | 'brightness' | 'uptime' | 'load' | 'network' | 'nowplaying' | 'quota' | 'sessions' | 'entity' | 'weather' | 'value' | 'notifications' | 'plugin' | 'onair' | 'audio'
 
 export type AudioTransport = 'builtin' | 'bluetooth' | 'usb' | 'hdmi' | 'virtual' | 'other'
 export interface AudioDevice {
@@ -45,6 +45,22 @@ export interface DisplayInfo {
   name: string
   brightness: number
   kind: 'builtin' | 'ddc'
+}
+
+export type AlarmSoundId = 'chime' | 'birds' | 'soft' | 'none'
+export type TimerMode = 'pomodoro' | 'quick'
+export type TimerStyle = 'clean' | 'dither'
+export interface TimerOptions {
+  mode?: TimerMode
+  style?: TimerStyle
+  workMin?: number
+  breakMin?: number
+  longBreakMin?: number
+  presets?: number[]
+  waitForTap?: boolean
+  sound?: AlarmSoundId
+  showHistory?: boolean
+  label?: string
 }
 
 export type ClockStyle = 'digital' | 'flip' | 'analog' | 'minimal' | 'word' | 'world' | 'weather' | 'lunar' | 'bloc' | 'segment' | 'ring' | 'stack' | 'ticks' | 'dither'
@@ -221,6 +237,7 @@ export type Item = {
   hideLabel?: boolean
   provider?: AiProvider
   clock?: ClockOptions
+  timer?: TimerOptions
   metric?: MetricOptions
   brightness?: BrightnessOptions
   quota?: QuotaOptions

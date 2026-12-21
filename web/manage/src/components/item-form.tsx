@@ -11,6 +11,7 @@ import { SegmentedControl } from "@/components/ui/knowns/segmented-control";
 import { ColorField } from "@/components/color-field";
 import { Icon } from "@/components/icon";
 import { ClockOptionsForm } from "@/components/clock-options";
+import { TimerOptionsForm } from "@/components/timer-options";
 import { AppPickerButton } from "@/components/app-picker";
 import { QuotaOptionsForm } from "@/components/quota-options";
 import { MetricOptionsForm } from "@/components/metric-options";
@@ -115,6 +116,7 @@ export function ItemForm({ item, page, pages, accent, screenshotDefault, onChang
             </Field>
             {item.widget === "plugin" && <PluginWidgetForm item={item} plugins={plugins} onChange={(plugin) => set({ plugin })} />}
             {item.widget === "clock" && <ClockOptionsForm value={item.clock} onChange={(clock) => set({ clock })} weatherFields={(w, onW) => <WeatherForm value={w} onChange={onW} noShow />} />}
+            {item.widget === "timer" && <TimerOptionsForm value={item.timer} onChange={(timer) => set({ timer })} />}
             {(METRIC_WIDGETS as readonly string[]).includes(item.widget) && (
               <MetricOptionsForm widget={item.widget as MetricWidget} value={item.metric} onChange={(metric) => set({ metric })} />
             )}

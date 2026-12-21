@@ -312,4 +312,13 @@ export const VI: { [en: string]: string } = {
   "Needs built-in display, m1ddc, or ddcutil": "Cần màn hình tích hợp, m1ddc hoặc ddcutil",
   "Brightness down": "Giảm độ sáng",
   "Brightness up": "Tăng độ sáng",
+  "Timer": "Hẹn giờ",
+  "Focus": "Tập trung",
+  "Break": "Nghỉ ngắn",
+  "Long break": "Nghỉ dài",
+  "Tap to start": "Chạm để bắt đầu",
+  "Reset": "Đặt lại",
+  "Skip": "Bỏ qua",
+  "7-day focus": "Tập trung 7 ngày",
+  "7d focus": "7 ngày",
 }

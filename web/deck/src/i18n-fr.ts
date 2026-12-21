@@ -320,4 +320,13 @@ export const FR: { [en: string]: string } = {
   "Needs built-in display, m1ddc, or ddcutil": "Requiert un écran intégré, m1ddc ou ddcutil",
   "Brightness down": "Baisser la luminosité",
   "Brightness up": "Augmenter la luminosité",
+  "Timer": "Minuteur",
+  "Focus": "Focus",
+  "Break": "Pause",
+  "Long break": "Longue pause",
+  "Tap to start": "Touchez pour lancer",
+  "Reset": "Réinitialiser",
+  "Skip": "Passer",
+  "7-day focus": "Focus 7 jours",
+  "7d focus": "7 j",
 }

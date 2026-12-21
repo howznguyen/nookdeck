@@ -108,7 +108,7 @@ const set = (root: HTMLElement, names: string[], val: string) => names.forEach((
 export function tileKind(item: { kind: string; widget?: string }): string {
   if (item.kind !== 'widget') return 'button'
   const w = item.widget || ''
-  if (w === 'clock') return 'clock'
+  if (w === 'clock' || w === 'timer') return 'clock'
   if (w === 'nowplaying' || w === 'audio') return 'media'
   if (w === 'weather') return 'weather'
   if (w === 'quota') return 'quota'
