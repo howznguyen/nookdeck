@@ -1,10 +1,11 @@
 import { Rings } from './charts'
+import { DitherBarCanvas } from './dither-charts'
 import { t } from './i18n'
 import { ERR_ROW_H, compactLabel, fitSessionRows, formatSubagentElapsed, quotaFigure, resetRows, showExtras, visibleSubagents } from './ai-logic'
 import { BrandIcon, brandOf } from './brand-icons'
 import { Icon } from './icon'
 import { AnimatedNumber } from './knowns'
-import { tint, PAL } from './theme'
+import { LOOK, tint, PAL } from './theme'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Gauge } from './knowns'
 import { SlotSpark } from './charts'
@@ -103,10 +104,16 @@ function MeterMain(props: { w: AiWindow; color: string; showReset?: boolean }) {
         <AnimatedNumber value={Math.round(p)} suffix="%" class="pd-um__n" />
         <span class="pd-um__w">{props.w.label}</span>
       </div>
-      <div class="pd-um__bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(p))}>
-        <span class="pd-um__f" style={{ width: Math.min(100, p) + '%', background: STATE_COLOR[st] || props.color }} />
-        <span class="pd-um__hair" style={{ left: '80%' }} />
-      </div>
+      {LOOK.dither ? (
+        <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(p))}>
+          <DitherBarCanvas value={p} color={STATE_COLOR[st] || props.color} thick={10} limit={80} />
+        </div>
+      ) : (
+        <div class="pd-um__bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(p))}>
+          <span class="pd-um__f" style={{ width: Math.min(100, p) + '%', background: STATE_COLOR[st] || props.color }} />
+          <span class="pd-um__hair" style={{ left: '80%' }} />
+        </div>
+      )}
       <div class="pd-um__s" style={{ color: STATE_COLOR[st] || undefined }}>
         <Glyph st={st} />
         {statusLine(p)}
@@ -128,9 +135,15 @@ function MeterLimit(props: { w: AiWindow; color: string; showReset?: boolean }) 
           {Math.round(p) + '%'}
         </span>
       </div>
-      <div class="pd-ul__bar">
-        <span style={{ width: Math.min(100, p) + '%', background: STATE_COLOR[st] || props.color }} />
-      </div>
+      {LOOK.dither ? (
+        <div class="pd-ul__bar pd-ul__bar--dither">
+          <DitherBarCanvas value={p} color={STATE_COLOR[st] || props.color} thick={8} slotIndex={1} />
+        </div>
+      ) : (
+        <div class="pd-ul__bar">
+          <span style={{ width: Math.min(100, p) + '%', background: STATE_COLOR[st] || props.color }} />
+        </div>
+      )}
       {rs ? <div class="pd-um__r">{rs}</div> : null}
     </div>
   )
@@ -164,9 +177,15 @@ function BarsChart(c: ChartIn) {
               <span>{w.label}</span>
               <span style={{ color: STATE_COLOR[stateOf(p)] || undefined }}>{Math.round(p) + '%'}</span>
             </div>
-            <div class="pd-ul__bar pd-qb__bar">
-              <span style={{ width: Math.min(100, p) + '%', background: stateColor(p, c.color) }} />
-            </div>
+            {LOOK.dither ? (
+              <div class="pd-ul__bar pd-qb__bar pd-ul__bar--dither">
+                <DitherBarCanvas value={p} color={stateColor(p, c.color)} thick={8} />
+              </div>
+            ) : (
+              <div class="pd-ul__bar pd-qb__bar">
+                <span style={{ width: Math.min(100, p) + '%', background: stateColor(p, c.color) }} />
+              </div>
+            )}
             {rs && rowH * n <= c.h ? <div class="pd-um__r">{rs}</div> : null}
           </div>
         )
@@ -308,11 +327,16 @@ function TallChart(c: ChartIn & { chart: string; narrow: boolean }) {
   const main = wins[0]
   const others = wins.slice(1)
   const pct = (w: AiWindow) => Math.max(0, w.usedPercent)
-  const thinBar = (w: AiWindow, h?: number) => (
-    <div class="pd-qt__bar" style={h ? { height: h + 'px' } : undefined}>
-      <span style={{ width: Math.min(100, pct(w)) + '%', background: stateColor(pct(w), c.color) }} />
-    </div>
-  )
+  const thinBar = (w: AiWindow, h?: number) =>
+    LOOK.dither ? (
+      <div class="pd-qt__bar pd-qt__bar--dither">
+        <DitherBarCanvas value={pct(w)} color={stateColor(pct(w), c.color)} thick={Math.max(8, h || 8)} />
+      </div>
+    ) : (
+      <div class="pd-qt__bar" style={h ? { height: h + 'px' } : undefined}>
+        <span style={{ width: Math.min(100, pct(w)) + '%', background: stateColor(pct(w), c.color) }} />
+      </div>
+    )
   // squarish tiles (2x2, about 110px of body): resets and status lines only when every window still fits
   const compact = c.h < 200
   const rs = (w: AiWindow) => (c.showReset && (!compact || c.h >= n * 56) ? resetText(w.resetsAt) : '')
@@ -700,10 +724,16 @@ export function QuotaWidget(props: AiWidgetProps) {
             <span class="pd-um__w">{w0.label}</span>
           </div>
         ) : null}
-        <div class="pd-um__bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(p0))}>
-          <span class="pd-um__f" style={{ width: Math.min(100, p0) + '%', background: STATE_COLOR[st0] || color }} />
-          <span class="pd-um__hair" style={{ left: '80%' }} />
-        </div>
+        {LOOK.dither ? (
+          <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(p0))}>
+            <DitherBarCanvas value={p0} color={STATE_COLOR[st0] || color} thick={10} limit={80} />
+          </div>
+        ) : (
+          <div class="pd-um__bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(p0))}>
+            <span class="pd-um__f" style={{ width: Math.min(100, p0) + '%', background: STATE_COLOR[st0] || color }} />
+            <span class="pd-um__hair" style={{ left: '80%' }} />
+          </div>
+        )}
         <div class="pd-um__s pd-qm__s" style={{ color: STATE_COLOR[st0] || undefined }}>
           <Glyph st={st0} />
           {statusLine(p0) + (rs0 ? ' · ' + rs0 : '')}
@@ -821,23 +851,23 @@ export function SessionsWidget(props: AiWidgetProps) {
               </div>
             </div>
             {hasSubs ? (
-              <div class="pd-subs">
+              <div class="pd-subag-list">
                 {subVis.activeCount > 0 && (compact || subVis.overflow > 0) ? (
-                  <span class="pd-sub__cnt">{t('{0} active', subVis.activeCount)}</span>
+                  <span class="pd-subag__cnt">{t('{0} active', subVis.activeCount)}</span>
                 ) : null}
                 {subVis.items.map((sub) => {
                   const subLive = sub.state !== 'idle'
                   const subSec = Math.max(0, Math.floor((now - (sub.startedAt || sub.updatedAt || now)) / 1000))
                   return (
-                    <span class={'pd-sub pd-sub--' + sub.state} key={sub.id}>
-                      <i class={'pd-sub__dot pd-sub__dot--' + sub.state} />
-                      <span class="pd-sub__role">{sub.role ? sub.role : t('Subagent')}</span>
-                      <span class="pd-sub__sep">·</span>
-                      <span class="pd-sub__time">{subLive ? formatSubagentElapsed(subSec) : agoText(sub.updatedAt, true)}</span>
+                    <span class={'pd-subag pd-subag--' + sub.state} key={sub.id}>
+                      <i class={'pd-subag__dot pd-subag__dot--' + sub.state} />
+                      <span class="pd-subag__role">{sub.role ? sub.role : t('Subagent')}</span>
+                      <span class="pd-subag__sep">·</span>
+                      <span class="pd-subag__time">{subLive ? formatSubagentElapsed(subSec) : agoText(sub.updatedAt, true)}</span>
                     </span>
                   )
                 })}
-                {subVis.overflow > 0 ? <span class="pd-sub__more">{'+' + subVis.overflow}</span> : null}
+                {subVis.overflow > 0 ? <span class="pd-subag__more">{'+' + subVis.overflow}</span> : null}
               </div>
             ) : null}
           </div>

@@ -180,6 +180,11 @@ describe("cleanBattery and demand-driven startStats polling", () => {
   });
 
   test("startStats skips battery polling while battery() returns false and starts when true", async () => {
+    const waitMs = process.platform === "win32" ? 12000 : 1500;
+    const waitUntil = async (pred: () => boolean) => {
+      const deadline = Date.now() + waitMs;
+      while (!pred() && Date.now() < deadline) await Bun.sleep(25);
+    };
     let battWanted = false;
     let battReads = 0;
     const seen: Stats[] = [];
@@ -192,25 +197,27 @@ describe("cleanBattery and demand-driven startStats polling", () => {
       },
     });
     try {
-      await Bun.sleep(160);
+      await waitUntil(() => seen.length >= 2);
       expect(seen.length).toBeGreaterThanOrEqual(2);
       expect(battReads).toBe(0);
       expect(seen.every((s) => s.battery === undefined)).toBe(true);
 
       battWanted = true;
-      await Bun.sleep(160);
+      await waitUntil(() => battReads >= 1 && seen.some((s) => s.battery?.percent === 81 && s.battery?.minutesLeft === 195));
       expect(battReads).toBeGreaterThanOrEqual(1);
       expect(seen.some((s) => s.battery?.percent === 81 && s.battery?.minutesLeft === 195)).toBe(true);
 
       battWanted = false;
+      await waitUntil(() => seen[seen.length - 1]!.battery === undefined);
       const before = battReads;
-      await Bun.sleep(120);
+      const countBefore = seen.length;
+      await waitUntil(() => seen.length >= countBefore + 2);
       expect(battReads).toBe(before);
       expect(seen[seen.length - 1]!.battery).toBeUndefined();
     } finally {
       stop();
     }
-  });
+  }, 20000);
 });
 
 describe("validateLayout for battery and dither metric chart", () => {

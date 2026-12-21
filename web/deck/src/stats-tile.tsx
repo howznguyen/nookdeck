@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { t, getLang } from './i18n'
 import { Icon } from './icon'
 import { linePath, areaPath, type Point } from './charts'
+import { DitherAreaCanvas } from './dither-charts'
 import { BarSpark, windowSeries } from './metric-charts'
 import { AnimatedNumber, BAND_COLOR, DeltaPill } from './knowns'
-import { tint } from './theme'
+import { LOOK, tint } from './theme'
 import { axisGutter, axisTops, procShare, shareText, valueEm, barFit, bootAt, labelW, pickFit, textW, chartDomain, coreGroups, gbText, loadBand, loadPerCore, loadText, memParts, minMax, placePoints, statBox, statSize, uptimeText, type StatBox } from './stats-logic'
 import type { MetricChart, ProcInfo, Stats } from './types'
 import './stats-tile.css'
@@ -123,6 +124,19 @@ function StatChart(props: { w: number; h: number; series: Series[]; lo: number; 
   const pw = props.w - gut
   const yOf = (v: number) => props.h - inset - ((Math.min(props.hi, Math.max(props.lo, v)) - props.lo) / (props.hi > props.lo ? props.hi - props.lo : 1)) * (props.h - inset * 2)
   const tops = props.mm ? axisTops(yOf(props.mm.max), yOf(props.mm.min), props.h, props.mm.minText === props.mm.maxText) : null
+  if (LOOK.dither) {
+    return (
+      <div class="pd-sys__chart pd-sys__chart--dither" data-part="chart" style={{ height: props.h + 'px' }} aria-hidden="true">
+        <DitherAreaCanvas w={pw} h={props.h} series={props.series} lo={props.lo} hi={props.hi} slots={props.slots} grid={props.grid} inset={inset} />
+        {props.mm && tops ? (
+          <span class="pd-sys__mm" data-part="num" style={{ width: gut + 'px' }}>
+            <span style={{ top: tops.peak + 'px' }}>{props.mm.maxText}</span>
+            {tops.low !== null ? <span style={{ top: tops.low + 'px' }}>{props.mm.minText}</span> : null}
+          </span>
+        ) : null}
+      </div>
+    )
+  }
   const gid = 'pd-stg' + id.current
   const lines: any[] = []
   if (props.grid) {

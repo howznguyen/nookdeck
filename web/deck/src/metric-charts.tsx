@@ -1,6 +1,7 @@
 import { useRef } from 'preact/hooks'
+import { DitherBarCanvas, DitherColBars, DitherPieRing } from './dither-charts'
 import { BAYER } from './dither-logic'
-import { PAL } from './theme'
+import { LOOK, PAL } from './theme'
 const f = (n: number) => Math.round(n * 100) / 100
 
 /**
@@ -28,6 +29,9 @@ export function windowSeries(a: number[], windowSec: number, slots: number): num
 
 /** Column history: rounded tops, a small gap, newest on the right. Missing slots stay empty on the left so bars keep their width. */
 export function BarSpark(props: { values: number[]; color: string; height: number; slots: number; domain: [number, number]; inset?: number }) {
+  if (LOOK.dither) {
+    return <DitherColBars values={props.values} color={props.color} height={props.height} slots={props.slots} domain={props.domain} inset={props.inset} />
+  }
   const lo = props.domain[0]
   const hi = props.domain[1] > lo ? props.domain[1] : lo + 1
   const vals = props.values.slice(-props.slots)
@@ -53,6 +57,9 @@ export function BarSpark(props: { values: number[]; color: string; height: numbe
 
 /** Donut: used share with rounded ends and a small gap to the free share (faint). */
 export function Donut(props: { size: number; used: number; color: string; center?: string; centerSize?: number }) {
+  if (LOOK.dither) {
+    return <DitherPieRing size={props.size} rings={[{ value: props.used, goal: 100, color: props.color }]} center={props.center} centerSize={props.centerSize} />
+  }
   const R = props.size / 2
   const stroke = Math.max(5, Math.min(18, Math.round(props.size * 0.15)))
   const rad = R - stroke / 2 - 1
@@ -91,6 +98,9 @@ export function Donut(props: { size: number; used: number; color: string; center
 export function MeterBar(props: { value: number; limit?: number; color: string; thick: number }) {
   const v = Math.min(100, Math.max(0, props.value))
   const over = typeof props.limit === 'number' && v >= props.limit
+  if (LOOK.dither) {
+    return <DitherBarCanvas value={v} color={over ? PAL.error : props.color} thick={Math.max(8, props.thick)} limit={props.limit} />
+  }
   return (
     <div class="pd-mt" data-part="gauge" style={{ height: props.thick + 'px', borderRadius: props.thick + 'px' }} aria-hidden="true">
       <div class="pd-mt__fill" style={{ width: v + '%', background: over ? PAL.error : props.color, borderRadius: props.thick + 'px' }} />
@@ -124,6 +134,9 @@ export function DitherBar(props: { value: number; color: string; thick: number; 
   const v = Math.min(100, Math.max(0, props.value))
   const over = props.warn || (typeof props.limit === 'number' && v >= props.limit)
   const fill = over ? PAL.error : props.color
+  if (typeof HTMLCanvasElement !== 'undefined') {
+    return <DitherBarCanvas value={v} color={fill} thick={Math.max(8, props.thick)} limit={props.limit} warn={props.warn} />
+  }
   const h = Math.max(8, Math.round(props.thick))
   const cell = h >= 18 ? 3 : 2
   const tile = cell * 4

@@ -1,5 +1,6 @@
-import { useRef } from 'preact/hooks'
-import { tint } from './theme'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { DitherAreaCanvas, DitherPieRing } from './dither-charts'
+import { LOOK, tint } from './theme'
 
 /**
  * Preact + Safari 12 port of the Knowns UI chart geometry (registry/knowns/ui/knowns/chart):
@@ -88,7 +89,22 @@ let uid = 0
  */
 export function SlotSpark(props: { values: number[]; color: string; height: number; slots?: number; minRange?: number; domain?: [number, number]; fill?: number; extra?: { values: number[]; color: string } }) {
   const idRef = useRef(0)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  const [boxW, setBoxW] = useState(0)
   if (!idRef.current) idRef.current = ++uid
+  const dither = LOOK.dither
+  useEffect(() => {
+    if (!dither) return
+    const measure = () => {
+      const el = boxRef.current
+      if (el && el.clientWidth > 0 && Math.abs(el.clientWidth - boxW) > 1) setBoxW(el.clientWidth)
+    }
+    measure()
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+  }, [dither, boxW])
   const slots = props.slots || 60
   const vals = props.values.slice(-slots)
   const H = 30
@@ -107,6 +123,17 @@ export function SlotSpark(props: { values: number[]; color: string; height: numb
   if (lo === hi) {
     lo -= 1
     hi += 1
+  }
+  if (dither) {
+    const series = [{ values: vals, color: props.color, area: props.fill || 0.25, width: 1.8, dot: true }]
+    if (props.extra && props.extra.values.length > 1) {
+      series.push({ values: props.extra.values.slice(-slots), color: props.extra.color, area: 0, width: 1.1, dot: false })
+    }
+    return (
+      <div ref={boxRef} class="pd-spark pd-spark--dither" data-part="chart" style={{ height: props.height + 'px' }} aria-hidden="true">
+        <DitherAreaCanvas w={boxW || 180} h={props.height} series={series} lo={lo} hi={hi} slots={slots} />
+      </div>
+    )
   }
   const span = Math.max(1, slots - 1)
   const pts: Point[] = vals.map((v, i) => ({
@@ -152,6 +179,9 @@ export interface RingSpec {
 
 /** Concentric progress rings, the first outermost (chart-radial.tsx: RingsChart; thickness 0.62, at most 14px, gap 3). */
 export function Rings(props: { size: number; rings: RingSpec[]; gap?: number; center?: string; centerSize?: number }) {
+  if (LOOK.dither) {
+    return <DitherPieRing size={props.size} rings={props.rings} center={props.center} centerSize={props.centerSize} />
+  }
   const n = Math.max(1, props.rings.length)
   const gap = props.gap === undefined ? 3 : props.gap
   const R = props.size / 2

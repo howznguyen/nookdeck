@@ -25,19 +25,19 @@
       "name": "Ink",
       "mode": "dark",
       "theme": {
-        "accent": "#22d3ee",
-        "background": "#0a0b0e",
-        "tile": "#12141a",
-        "text": "#f0efe9",
-        "muted": "#8a8f9c",
-        "border": { "width": 1, "color": "#2b303d" },
-        "palette": { "ok": "#34d399", "warn": "#fbbf24", "error": "#f87171", "info": "#22d3ee" },
-        "chartColors": ["#22d3ee", "#f472b6", "#34d399", "#fbbf24", "#a78bfa", "#fb923c"],
+        "accent": "#f08a4c",
+        "background": "#0d0c0b",
+        "tile": "#151311",
+        "text": "#f2ece2",
+        "muted": "#9c9389",
+        "border": { "width": 1, "color": "#2f2a25" },
+        "palette": { "ok": "#9db392", "warn": "#d6bd84", "error": "#f08a4c", "info": "#72a7ff" },
+        "chartColors": ["#f08a4c", "#72a7ff", "#9db392", "#d6bd84", "#c2a6ac", "#dbbfa0"],
         "kinds": {
           "button": {
             "states": {
-              "pressed": { "tile": "#1b202b", "border": { "width": 1, "color": "#22d3ee" } },
-              "active": { "tile": "#11252b", "border": { "width": 1.5, "color": "#22d3ee" } }
+              "pressed": { "tile": "#211d19", "border": { "width": 1, "color": "#f08a4c" } },
+              "active": { "tile": "#281c14", "border": { "width": 1.5, "color": "#f08a4c" } }
             }
           }
         }
@@ -48,19 +48,19 @@
       "name": "Paper",
       "mode": "light",
       "theme": {
-        "accent": "#d9481f",
-        "background": "#f3efe4",
-        "tile": "#fbf8f0",
-        "text": "#171614",
-        "muted": "#6e685c",
-        "border": { "width": 1.5, "color": "#171614" },
-        "palette": { "ok": "#2f7d4e", "warn": "#b87a0a", "error": "#c23228", "info": "#246394" },
-        "chartColors": ["#d9481f", "#246394", "#2f7d4e", "#b87a0a", "#7b4b94", "#171614"],
+        "accent": "#c24e19",
+        "background": "#f4efe5",
+        "tile": "#fbf7ee",
+        "text": "#1f1b18",
+        "muted": "#72675c",
+        "border": { "width": 1.5, "color": "#26201c" },
+        "palette": { "ok": "#4f6247", "warn": "#8a662b", "error": "#c24e19", "info": "#1d4ed8" },
+        "chartColors": ["#ea8347", "#6699f7", "#4f6247", "#8a662b", "#6b444d", "#6c5f55"],
         "kinds": {
           "button": {
             "states": {
-              "pressed": { "tile": "#ebe4d4", "border": { "width": 1.5, "color": "#d9481f" } },
-              "active": { "tile": "#f9e8e1", "border": { "width": 1.5, "color": "#d9481f" } }
+              "pressed": { "tile": "#ece4d5", "border": { "width": 1.5, "color": "#c24e19" } },
+              "active": { "tile": "#f8e7dc", "border": { "width": 1.5, "color": "#c24e19" } }
             }
           }
         }

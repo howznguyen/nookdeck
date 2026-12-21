@@ -1992,6 +1992,18 @@
   border-radius: 999px;
   background: rgba(139, 139, 148, 0.18);
 }
+.pd-ul__bar--dither,
+.pd-qt__bar--dither {
+  height: auto;
+  overflow: visible;
+  background: transparent !important;
+  border-radius: 0;
+}
+.pd-dbar--kn {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+}
 .pd-ul__bar span {
   display: block;
   height: 100%;
@@ -2075,7 +2087,7 @@
   padding-left: 6px;
   padding-right: 6px;
 }
-.pd-subs {
+.pd-subag-list {
   display: -webkit-flex;
   display: flex;
   align-items: center;
@@ -2084,7 +2096,7 @@
   margin-top: 2px;
   overflow: hidden;
 }
-.pd-sub {
+.pd-subag {
   display: -webkit-inline-flex;
   display: inline-flex;
   align-items: center;
@@ -2100,18 +2112,18 @@
   color: var(--pd-text-2);
   white-space: nowrap;
 }
-.pd-sub--working {
+.pd-subag--working {
   border-color: rgba(52, 211, 153, 0.35);
   background: rgba(52, 211, 153, 0.09);
 }
-.pd-sub--waiting {
+.pd-subag--waiting {
   border-color: rgba(245, 158, 11, 0.4);
   background: rgba(245, 158, 11, 0.09);
 }
-.pd-sub--idle {
+.pd-subag--idle {
   opacity: 0.72;
 }
-.pd-sub__dot {
+.pd-subag__dot {
   -webkit-flex: none;
   flex: none;
   width: 6px;
@@ -2120,29 +2132,29 @@
   border-radius: 50%;
   background: var(--pd-dot-off);
 }
-.pd-sub__dot--working {
+.pd-subag__dot--working {
   background: var(--pd-live);
   -webkit-animation: pd-pulse 1.4s ease-in-out infinite;
   animation: pd-pulse 1.4s ease-in-out infinite;
 }
-.pd-sub__dot--waiting {
+.pd-subag__dot--waiting {
   background: var(--pd-warn);
 }
-.pd-sub__role {
+.pd-subag__role {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 84px;
   font-weight: 600;
 }
-.pd-sub__sep {
+.pd-subag__sep {
   margin: 0 3px;
   opacity: 0.55;
 }
-.pd-sub__time {
+.pd-subag__time {
   color: var(--pd-muted);
   font-variant-numeric: tabular-nums;
 }
-.pd-sub__cnt {
+.pd-subag__cnt {
   -webkit-flex: none;
   flex: none;
   margin-right: 5px;
@@ -2151,7 +2163,7 @@
   color: var(--pd-live);
   white-space: nowrap;
 }
-.pd-sub__more {
+.pd-subag__more {
   -webkit-flex: none;
   flex: none;
   font-size: 10px;

@@ -1,19 +1,16 @@
-/* Dither built-in theme pack: ordered-dither dot-matrix backdrop and Risograph halftone accents.
+/* Dither built-in theme pack: Knowns UI editorial ordered-dither aesthetic.
+   Calm print surfaces let Bayer 8x8 halftone charts, dotted dials and cardinal ticks stand out crisply.
    Pure CSS gradients only (no url(), no fixed positioning, Safari 12 safe). */
 
-/* Subtle 4px ordered dot matrix across the deck canvas */
+/* Subtle editorial registration dot field on the canvas behind tiles */
 .pd-root {
-  background-image:
-    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0),
-    radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 0);
-  background-size: 6px 6px;
-  background-position: 0 0, 3px 3px;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0);
+  background-size: 12px 12px;
 }
 
-/* Crisp dithered halftone edge sheen on every tile */
+/* Clean card plate (no heavy noise behind Bayer 8x8 charts) */
 [data-part="tile"] {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 0);
-  background-size: 4px 4px;
+  background-image: none;
 }
 
 [data-part="tile"][data-state="active"] {
@@ -21,27 +18,22 @@
 }
 
 [data-part="tile-value"] {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
 
-/* Editorial Risograph print look for Paper (light) */
+/* Editorial Paper (light): warm archival card stock with crisp ink rules */
 [data-theme-variant="paper"] {
-  background-image:
-    radial-gradient(rgba(23, 22, 20, 0.13) 1px, transparent 0),
-    radial-gradient(rgba(23, 22, 20, 0.06) 1px, transparent 0);
-  background-size: 6px 6px;
-  background-position: 0 0, 3px 3px;
+  background-image: radial-gradient(rgba(23, 22, 20, 0.11) 1px, transparent 0);
+  background-size: 12px 12px;
 }
 
 [data-theme-variant="paper"] [data-part="tile"] {
-  background-image: radial-gradient(rgba(23, 22, 20, 0.05) 1px, transparent 0);
-  background-size: 4px 4px;
-  box-shadow: 2px 2px 0 rgba(23, 22, 20, 0.9);
+  box-shadow: 2px 2px 0 rgba(23, 22, 20, 0.85);
 }
 
 [data-theme-variant="paper"] [data-part="tile"][data-state="pressed"] {
-  box-shadow: 1px 1px 0 rgba(23, 22, 20, 0.9);
+  box-shadow: 1px 1px 0 rgba(23, 22, 20, 0.85);
 }
 
 [data-theme-variant="paper"] [data-part="tile"][data-state="active"] {
@@ -51,33 +43,23 @@
 /* Phosphor CRT dot-matrix tint and soft numeric glow */
 [data-theme-variant="phosphor"] {
   background-image:
-    radial-gradient(rgba(52, 245, 140, 0.11) 1px, transparent 0),
-    linear-gradient(rgba(52, 245, 140, 0.035) 1px, transparent 0);
-  background-size: 6px 6px, 100% 3px;
-}
-
-[data-theme-variant="phosphor"] [data-part="tile"] {
-  background-image: radial-gradient(rgba(52, 245, 140, 0.055) 1px, transparent 0);
-  background-size: 4px 4px;
+    radial-gradient(rgba(52, 245, 140, 0.09) 1px, transparent 0),
+    linear-gradient(rgba(52, 245, 140, 0.025) 1px, transparent 0);
+  background-size: 12px 12px, 100% 3px;
 }
 
 [data-theme-variant="phosphor"] [data-part="tile-value"] {
-  text-shadow: 0 0 6px rgba(52, 245, 140, 0.45);
+  text-shadow: 0 0 6px rgba(52, 245, 140, 0.4);
 }
 
 /* Amber instrument halftone tint and warm numeric glow */
 [data-theme-variant="amber"] {
   background-image:
-    radial-gradient(rgba(255, 176, 32, 0.1) 1px, transparent 0),
-    linear-gradient(rgba(255, 176, 32, 0.03) 1px, transparent 0);
-  background-size: 6px 6px, 100% 3px;
-}
-
-[data-theme-variant="amber"] [data-part="tile"] {
-  background-image: radial-gradient(rgba(255, 176, 32, 0.055) 1px, transparent 0);
-  background-size: 4px 4px;
+    radial-gradient(rgba(255, 176, 32, 0.085) 1px, transparent 0),
+    linear-gradient(rgba(255, 176, 32, 0.025) 1px, transparent 0);
+  background-size: 12px 12px, 100% 3px;
 }
 
 [data-theme-variant="amber"] [data-part="tile-value"] {
-  text-shadow: 0 0 6px rgba(255, 176, 32, 0.4);
+  text-shadow: 0 0 6px rgba(255, 176, 32, 0.35);
 }

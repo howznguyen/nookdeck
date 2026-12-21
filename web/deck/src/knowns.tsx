@@ -1,4 +1,5 @@
-import { PAL } from './theme'
+import { DitherGaugeCanvas } from './dither-charts'
+import { LOOK, PAL } from './theme'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 /**
@@ -117,9 +118,12 @@ export const BAND_COLOR: { [k: string]: string } = { get good() { return PAL.ok 
 
 /** The 0-100 arc gauge (240 degree arc opening at the bottom, 6px round stroke, faint track). Centre text is drawn by the caller. */
 export function Gauge(props: { value: number; size: number; band: Band; color?: string }) {
+  const v = Math.min(100, Math.max(0, props.value))
+  if (LOOK.dither) {
+    return <DitherGaugeCanvas value={v} size={props.size} color={props.color || BAND_COLOR[props.band]} />
+  }
   const r = 52
   const len = (r * rad(GAUGE_SWEEP)) // arc length for the dash (SVG pathLength is not reliable on Safari 12)
-  const v = Math.min(100, Math.max(0, props.value))
   const d = arcPath(70, 70, r)
   return (
     <svg class="pd-gauge" width={props.size} height={Math.round(props.size * 0.7)} viewBox="0 8 140 98" aria-hidden="true">

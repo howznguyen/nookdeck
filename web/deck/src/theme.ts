@@ -121,6 +121,13 @@ export function tileKind(item: { kind: string; widget?: string }): string {
 /** The status palette and chart colours of the look in force: read by status, gauge, chart and built-in metric tiles (getters, so module-level maps follow a theme change). */
 export const PAL = { ok: '#34d399', warn: '#f59e0b', error: '#f87171', info: '#60a5fa' }
 const PAL_DEFAULT = { ok: '#34d399', warn: '#f59e0b', error: '#f87171', info: '#60a5fa' }
+/** Active theme-pack visual look flags (updated alongside PAL whenever the deck theme resolves). */
+export const LOOK: { dither: boolean; mode: 'dark' | 'light'; variant: string; pack: string } = {
+  dither: false,
+  mode: 'dark',
+  variant: '',
+  pack: '',
+}
 let CHARTS: string[] = []
 export function setPalette(t: Theme | undefined) {
   const p = (t && t.palette) || {}
@@ -131,6 +138,15 @@ export function setPalette(t: Theme | undefined) {
   CHARTS = []
   const cc = (t && t.chartColors) || []
   for (let i = 0; i < cc.length && i < 6; i++) { const c = color(cc[i]); if (c) CHARTS.push(c) }
+  const pk = packId(t && t.source)
+  const mode = t && t.mode === 'light' ? 'light' : 'dark'
+  const src = t && t.source
+  let variant = (src && src.variant) || ''
+  if (src && src.auto) variant = mode === 'light' ? src.auto.light : src.auto.dark
+  LOOK.pack = pk
+  LOOK.mode = mode
+  LOOK.variant = variant
+  LOOK.dither = pk === 'dev.nookdeck.dither'
 }
 /** The i-th chart colour of the look (0-based), or `fallback`. */
 export function chartColor(i: number, fallback: string): string {

@@ -39,10 +39,15 @@ test("readCpuTimes sums cores", () => {
   expect(readCpuTimes([t(1, 3), t(2, 4)])).toEqual({ idle: 7, total: 10 });
 });
 
+async function waitUntil(pred: () => boolean, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!pred() && Date.now() < deadline) await Bun.sleep(25);
+}
+
 test("startStats ticks and stops", async () => {
   const seen: Stats[] = [];
   const stop = startStats((s) => seen.push(s), 50);
-  await Bun.sleep(process.platform === "win32" ? 4000 : 400); // the first Windows sample waits for the PowerShell helper to start
+  await waitUntil(() => seen.length >= 2, process.platform === "win32" ? 12000 : 1500); // the first Windows sample waits for the PowerShell helper to start
   stop();
   const n = seen.length;
   expect(n).toBeGreaterThanOrEqual(2);
@@ -56,7 +61,7 @@ test("startStats ticks and stops", async () => {
   expect(s.uptime).toBeGreaterThan(0);
   await Bun.sleep(200);
   expect(seen.length).toBe(n);
-}, 15000);
+}, 20000);
 
 test("LoadEstimator: seeded by the first sample, then exponential decay over 1/5/15 minutes", () => {
   const { LoadEstimator } = require("../src/stats") as typeof import("../src/stats");
@@ -113,6 +118,7 @@ test("gpuFromHelper turns the helper reply into GPU input, undefined without cou
 });
 
 test("startStats skips GPU polling while gpu() returns false and starts when it turns true", async () => {
+  const waitMs = process.platform === "win32" ? 12000 : 1500;
   let gpuWanted = false;
   let gpuReads = 0;
   const seen: Stats[] = [];
@@ -121,22 +127,24 @@ test("startStats skips GPU polling while gpu() returns false and starts when it 
     readGpu: async () => { gpuReads++; return { util: 42, name: "Fake GPU" }; },
   });
   try {
-    await Bun.sleep(160);
+    await waitUntil(() => seen.length >= 2, waitMs);
     expect(seen.length).toBeGreaterThanOrEqual(2);
     expect(gpuReads).toBe(0);
     expect(seen.every((s) => s.gpu === undefined)).toBe(true);
 
     gpuWanted = true;
-    await Bun.sleep(160);
+    await waitUntil(() => gpuReads >= 1 && seen.some((s) => s.gpu?.util === 42), waitMs);
     expect(gpuReads).toBeGreaterThanOrEqual(1);
     expect(seen.some((s) => s.gpu?.util === 42)).toBe(true);
 
     gpuWanted = false;
+    await waitUntil(() => seen[seen.length - 1]!.gpu === undefined, waitMs);
     const before = gpuReads;
-    await Bun.sleep(120);
+    const countBefore = seen.length;
+    await waitUntil(() => seen.length >= countBefore + 2, waitMs);
     expect(gpuReads).toBe(before);
     expect(seen[seen.length - 1]!.gpu).toBeUndefined();
   } finally {
     stop();
   }
-});
+}, 20000);
