@@ -476,12 +476,139 @@
 }
 .pd-card {
   width: 100%;
-  max-width: 380px;
+  max-width: 390px;
   margin: auto;
-  padding: 22px 20px 18px;
+  padding: 20px 18px 16px;
   background: var(--pd-tile);
   border: 1px solid var(--pd-border-strong);
   border-radius: calc(var(--pd-radius) + 4px);
+}
+.pd-card--pad {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+.pd-pair__main {
+  min-width: 0;
+}
+.pd-pair__btns {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: stretch;
+  align-items: stretch;
+}
+.pd-pair__btns .pd-scan {
+  -webkit-flex: 0 0 auto;
+  flex: 0 0 auto;
+  margin: 0 10px 0 0;
+  padding: 12px 16px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.pd-pair__btns .pd-primary {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+.pd-pair__pad {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pd-border);
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+}
+.pd-pad__row {
+  display: -webkit-flex;
+  display: flex;
+  margin-bottom: 8px;
+}
+.pd-pad__row:last-child {
+  margin-bottom: 0;
+}
+.pd-root .pd-pad__k {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  margin-right: 8px;
+  padding: 0;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  border-radius: 11px;
+  border: 1px solid var(--pd-border-strong);
+  background: var(--pd-bg);
+  color: var(--pd-text);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-transition: transform 80ms ease-out, background 80ms ease-out, border-color 80ms ease-out;
+  transition: transform 80ms ease-out, background 80ms ease-out, border-color 80ms ease-out;
+}
+.pd-root .pd-pad__k:last-child {
+  margin-right: 0;
+}
+.pd-root .pd-pad__k:active {
+  -webkit-transform: scale(0.95);
+  transform: scale(0.95);
+  border-color: var(--pd-accent);
+  background: rgba(34, 211, 238, 0.14);
+}
+.pd-root .pd-pad__k--fn {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--pd-text-2);
+}
+.pd-root .pd-pad__k[disabled] {
+  opacity: 0.35;
+}
+@media (min-width: 600px) {
+  .pd-card--pad {
+    max-width: 660px;
+    -webkit-flex-direction: row;
+    flex-direction: row;
+    -webkit-align-items: stretch;
+    align-items: stretch;
+    padding: 20px 22px;
+  }
+  .pd-pair__main {
+    -webkit-flex: 1;
+    flex: 1;
+    padding-right: 20px;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-justify-content: center;
+    justify-content: center;
+  }
+  .pd-pair__pad {
+    -webkit-flex: 0 0 228px;
+    flex: 0 0 228px;
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: 20px;
+    border-top: 0;
+    border-left: 1px solid var(--pd-border);
+    -webkit-justify-content: center;
+    justify-content: center;
+  }
+  .pd-root .pd-pad__k {
+    height: 54px;
+  }
 }
 .pd-card__brand {
   display: -webkit-flex;
@@ -2552,16 +2679,43 @@
   .pd-card {
     padding: 12px 16px 10px;
   }
+  .pd-card--pad {
+    padding: 12px 16px;
+  }
   .pd-card__brand {
     -webkit-flex-direction: row;
     flex-direction: row;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }
   .pd-card h1 {
     margin: 0 0 0 10px;
   }
+  .pd-pin {
+    margin-bottom: 10px;
+  }
   .pd-pin__c {
     height: 42px;
+    font-size: 22px;
+  }
+  .pd-field {
+    margin-bottom: 10px;
+  }
+  .pd-field input {
+    padding: 9px 12px;
+  }
+  .pd-root .pd-primary {
+    padding: 10px 14px;
+  }
+  .pd-pair__btns .pd-scan {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .pd-root .pd-pad__k {
+    height: 44px;
+    font-size: 20px;
+  }
+  .pd-pad__row {
+    margin-bottom: 6px;
   }
   .pd-muted {
     margin-bottom: 8px;

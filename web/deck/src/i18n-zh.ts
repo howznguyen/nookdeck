@@ -305,4 +305,6 @@ export const ZH: { [en: string]: string } = {
   "Skip": "跳过",
   "7-day focus": "7 天专注记录",
   "7d focus": "7 天专注",
+  "Clear": "清空",
+  "Backspace": "退格",
 }

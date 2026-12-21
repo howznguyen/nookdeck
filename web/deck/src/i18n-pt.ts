@@ -329,4 +329,6 @@ export const PT: { [en: string]: string } = {
   "Skip": "Pular",
   "7-day focus": "Foco 7 dias",
   "7d focus": "7 d",
+  "Clear": "Limpar",
+  "Backspace": "Apagar",
 };

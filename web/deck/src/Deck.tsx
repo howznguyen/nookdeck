@@ -857,12 +857,12 @@ export function Tile(props: {
 }
 
 /** 6-cell PIN entry: one real (transparent) input over the cells, so the numeric keyboard, paste and autofill just work. */
-function PinInput(props: { value: string; onChange: (v: string) => void }) {
+function PinInput(props: { value: string; onChange: (v: string) => void; active?: boolean }) {
   const ref = useRef<HTMLInputElement>(null)
   const [focus, setFocus] = useState(false)
   const cells = []
   for (let i = 0; i < 6; i++) {
-    const on = focus && i === Math.min(props.value.length, 5)
+    const on = (focus || (props.active && props.value.length < 6)) && i === Math.min(props.value.length, 5)
     cells.push(
       <span key={i} class={'pd-pin__c' + (props.value[i] ? ' pd-pin__c--f' : '') + (on ? ' pd-pin__c--on' : '')}>
         {props.value[i] || ''}
@@ -983,35 +983,95 @@ function PairForm(props: { client: DeckClient; notice: string; pin?: string }) {
         setErr(t('No QR code found. Hold the phone closer and try again.'))
       })
   }
+  const errRef = useRef('')
+  errRef.current = err
+  const onPinChange = (next: string) => {
+    setPin(next)
+    if (errRef.current) setErr('')
+  }
+  const pressDigit = (d: string) => {
+    if (busy) return
+    const hadErr = !!errRef.current
+    if (hadErr) setErr('')
+    setPin((prev) => {
+      if (hadErr && prev.length >= 6) return d
+      if (prev.length >= 6) return prev
+      return prev + d
+    })
+  }
+  const pressBack = () => {
+    if (busy) return
+    if (errRef.current) setErr('')
+    setPin((prev) => prev.slice(0, -1))
+  }
+  const pressClear = () => {
+    if (busy) return
+    if (errRef.current) setErr('')
+    setPin('')
+  }
+  const padRows = [
+    ['1', '2', '3'],
+    ['4', '5', '6'],
+    ['7', '8', '9'],
+  ]
   const msg = err || props.notice
   return (
     <div class="pd-pair">
-      <form class="pd-card" onSubmit={submit} autocomplete="off">
-        <div class="pd-card__brand">
-          <Mark size={52} />
-          <h1>Nookdeck</h1>
+      <form class="pd-card pd-card--pad" onSubmit={submit} autocomplete="off">
+        <div class="pd-pair__main">
+          <div class="pd-card__brand">
+            <Mark size={46} />
+            <h1>Nookdeck</h1>
+          </div>
+          {inNookdeckApp(navigator.userAgent) ? (
+            <p class="pd-hint pd-hint--app" data-part="app-setup-hint">{t('Phone plugged into the computer? On the computer, open the Devices tab and click Set up under Android phone over USB: no PIN needed.')}</p>
+          ) : null}
+          <p class="pd-muted">{t('Enter the 6-digit PIN shown on your computer.')}</p>
+          <PinInput value={pin} onChange={onPinChange} active={!busy} />
+          <label class="pd-field">
+            {t('Device name')}
+            <input value={name} maxLength={40} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          </label>
+          <div class="pd-pair__btns">
+            <label class={'pd-scan' + (scanning || busy ? ' pd-scan--off' : '')}>
+              <input type="file" accept="image/*" capture="environment" onChange={onPhoto} disabled={scanning || busy} />
+              <span>{scanning ? t('Reading…') : t('Scan QR')}</span>
+            </label>
+            <button type="submit" class="pd-primary" disabled={busy}>
+              {t('Pair')}
+            </button>
+          </div>
+          <p class={'pd-error' + (msg ? ' pd-error--on' : '')} role="alert">
+            {msg}
+          </p>
+          <p class="pd-hint">{t('Open the Manage page on your computer, Devices tab, to see the PIN / QR code')}</p>
         </div>
-        {inNookdeckApp(navigator.userAgent) ? (
-          <p class="pd-hint pd-hint--app" data-part="app-setup-hint">{t('Phone plugged into the computer? On the computer, open the Devices tab and click Set up under Android phone over USB: no PIN needed.')}</p>
-        ) : null}
-        <p class="pd-muted">{t('Enter the 6-digit PIN shown on your computer.')}</p>
-        <PinInput value={pin} onChange={setPin} />
-        <label class={'pd-scan' + (scanning || busy ? ' pd-scan--off' : '')}>
-          <input type="file" accept="image/*" capture="environment" onChange={onPhoto} disabled={scanning || busy} />
-          <span>{scanning ? t('Reading…') : t('Scan QR')}</span>
-        </label>
-        <p class="pd-hint pd-hint--pin">{t('Or scan the QR on your computer with the Camera app.')}</p>
-        <label class="pd-field">
-          {t('Device name')}
-          <input value={name} maxLength={40} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-        </label>
-        <button type="submit" class="pd-primary" disabled={busy}>
-          {t('Pair')}
-        </button>
-        <p class={'pd-error' + (msg ? ' pd-error--on' : '')} role="alert">
-          {msg}
-        </p>
-        <p class="pd-hint">{t('Open the Manage page on your computer, Devices tab, to see the PIN / QR code')}</p>
+        <div class="pd-pair__pad" role="group" aria-label={t('PIN')}>
+          {padRows.map((row, ri) => (
+            <div class="pd-pad__row" key={ri}>
+              {row.map((d) => (
+                <button type="button" key={d} class="pd-pad__k" disabled={busy} onClick={() => pressDigit(d)}>
+                  {d}
+                </button>
+              ))}
+            </div>
+          ))}
+          <div class="pd-pad__row">
+            <button type="button" class="pd-pad__k pd-pad__k--fn" aria-label={t('Clear')} disabled={busy || !pin.length} onClick={pressClear}>
+              C
+            </button>
+            <button type="button" class="pd-pad__k" disabled={busy} onClick={() => pressDigit('0')}>
+              0
+            </button>
+            <button type="button" class="pd-pad__k pd-pad__k--fn" aria-label={t('Backspace')} disabled={busy || !pin.length} onClick={pressBack}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 6H9l-6 6 6 6h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2z" />
+                <line x1="17" y1="10" x2="13" y2="14" />
+                <line x1="13" y1="10" x2="17" y2="14" />
+              </svg>
+            </button>
+          </div>
+        </div>
       </form>
     </div>
   )

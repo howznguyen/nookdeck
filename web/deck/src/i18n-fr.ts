@@ -329,4 +329,6 @@ export const FR: { [en: string]: string } = {
   "Skip": "Passer",
   "7-day focus": "Focus 7 jours",
   "7d focus": "7 j",
+  "Clear": "Effacer",
+  "Backspace": "Supprimer",
 }

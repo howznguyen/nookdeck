@@ -321,4 +321,6 @@ export const VI: { [en: string]: string } = {
   "Skip": "Bỏ qua",
   "7-day focus": "Tập trung 7 ngày",
   "7d focus": "7 ngày",
+  "Clear": "Xóa hết",
+  "Backspace": "Xóa số",
 }
