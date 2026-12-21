@@ -27,7 +27,7 @@ final class AppModel: ObservableObject {
     @Published var agentVersion: String?
     @Published var desktopDeckVisible = false
 
-    var openManageWindow: (() -> Void)?
+    private lazy var manageWindow = ManageWindowController(model: self)
     private lazy var desktopDeck = DesktopDeckController(model: self)
 
     private var busyInstall = false
@@ -45,7 +45,15 @@ final class AppModel: ObservableObject {
         lang = Strings.pick(Locale.preferredLanguages)
         strings = Strings(json: Self.loadStrings())
         loginEnabled = SMAppService.mainApp.status == .enabled
+        if NSApp != nil, NSApp.activationPolicy() == .prohibited {
+            NSApp.setActivationPolicy(.accessory)
+        }
         start()
+        if env["NOOKDECK_OPEN_ON_LAUNCH"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.openManage()
+            }
+        }
     }
 
     /// Resources/strings.json inside the app; a dev run (swift run) falls back to apps/shared/strings.json next to the sources.
@@ -128,12 +136,7 @@ final class AppModel: ObservableObject {
     func stopAgent() async { await run("status.stopping", errorKey: "error.stopFailed", wait: false) { try await service.stop() } }
 
     func openManage() {
-        NSApp.activate(ignoringOtherApps: true)
-        if let openManageWindow {
-            openManageWindow()
-        } else {
-            openManageInBrowser()
-        }
+        manageWindow.show()
     }
     func openManageInBrowser(url: URL? = nil) { NSWorkspace.shared.open(url ?? config.manageURL) }
     func toggleDesktopDeck() { desktopDeck.toggle() }

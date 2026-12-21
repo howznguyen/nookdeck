@@ -223,28 +223,14 @@ struct ManageWindowView: View {
     }
 
     var body: some View {
-        Group {
-            if isStopped {
-                stoppedPlaceholder
-            } else if !isReachable && !hasLoadedManage {
-                loadingPlaceholder
-            } else {
-                ManageWebView(
-                    controller: controller,
-                    config: model.config,
-                    okTitle: model.t("common.ok"),
-                    cancelTitle: model.t("common.cancel")
-                )
-            }
-        }
-        .frame(minWidth: 920, minHeight: 620)
-        .toolbar {
-            ToolbarItemGroup(placement: .navigation) {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
                 Button {
                     controller.goBack()
                 } label: {
-                    Label(model.t("manage.back"), systemImage: "chevron.left")
+                    Image(systemName: "chevron.left")
                 }
+                .buttonStyle(.borderless)
                 .help(model.t("manage.back"))
                 .disabled(!controller.canGoBack)
                 .keyboardShortcut("[", modifiers: .command)
@@ -252,8 +238,9 @@ struct ManageWindowView: View {
                 Button {
                     controller.goForward()
                 } label: {
-                    Label(model.t("manage.forward"), systemImage: "chevron.right")
+                    Image(systemName: "chevron.right")
                 }
+                .buttonStyle(.borderless)
                 .help(model.t("manage.forward"))
                 .disabled(!controller.canGoForward)
                 .keyboardShortcut("]", modifiers: .command)
@@ -266,14 +253,15 @@ struct ManageWindowView: View {
                         hasLoadedManage = true
                     }
                 } label: {
-                    Label(model.t("manage.reload"), systemImage: "arrow.clockwise")
+                    Image(systemName: "arrow.clockwise")
                 }
+                .buttonStyle(.borderless)
                 .help(model.t("manage.reload"))
                 .disabled(!isReachable)
                 .keyboardShortcut("r", modifiers: .command)
-            }
 
-            ToolbarItemGroup(placement: .primaryAction) {
+                Spacer()
+
                 if controller.isLoading && isReachable {
                     ProgressView()
                         .controlSize(.small)
@@ -283,11 +271,34 @@ struct ManageWindowView: View {
                     model.openManageInBrowser(url: controller.currentURL)
                 } label: {
                     Label(model.t("manage.openBrowser"), systemImage: "safari")
+                        .font(.callout)
                 }
+                .buttonStyle(.borderless)
                 .help(model.t("manage.openBrowser"))
                 .disabled(!isReachable)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.bar)
+
+            Divider()
+
+            Group {
+                if isStopped {
+                    stoppedPlaceholder
+                } else if !isReachable && !hasLoadedManage {
+                    loadingPlaceholder
+                } else {
+                    ManageWebView(
+                        controller: controller,
+                        config: model.config,
+                        okTitle: model.t("common.ok"),
+                        cancelTitle: model.t("common.cancel")
+                    )
+                }
+            }
         }
+        .frame(minWidth: 920, minHeight: 620)
         .onAppear {
             if isReachable && !hasLoadedManage {
                 controller.load(model.config.manageURL)
@@ -346,5 +357,52 @@ struct ManageWindowView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Native AppKit window controller hosting ManageWindowView so opening Manage from the menu bar
+/// always brings the window reliably to the front across macOS versions (even in LSUIElement apps).
+@MainActor
+final class ManageWindowController: NSObject, NSWindowDelegate {
+    static let frameAutosaveName = "NookdeckManageWindow"
+
+    private unowned let model: AppModel
+    private var window: NSWindow?
+
+    init(model: AppModel) {
+        self.model = model
+        super.init()
+    }
+
+    func show() {
+        if NSApp.activationPolicy() == .prohibited {
+            NSApp.setActivationPolicy(.accessory)
+        }
+        let win = ensureWindow()
+        NSApp.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+        win.orderFrontRegardless()
+    }
+
+    private func ensureWindow() -> NSWindow {
+        if let existing = window {
+            return existing
+        }
+        let host = NSHostingController(rootView: ManageWindowView(model: model))
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1240, height: 820),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = model.t("manage.title")
+        win.contentViewController = host
+        win.minSize = NSSize(width: 920, height: 620)
+        win.isReleasedWhenClosed = false
+        win.delegate = self
+        win.center()
+        win.setFrameAutosaveName(Self.frameAutosaveName)
+        self.window = win
+        return win
     }
 }

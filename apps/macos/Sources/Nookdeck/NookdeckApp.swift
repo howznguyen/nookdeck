@@ -11,10 +11,6 @@ struct NookdeckApp: App {
         } label: {
             Image(nsImage: MenuIcons.image(for: model.status))
         }
-        Window(model.t("manage.title"), id: "manage") {
-            ManageWindowView(model: model)
-        }
-        .defaultSize(width: 1240, height: 820)
         Window(model.t("pair.title"), id: "pair") {
             PairingView(model: model)
         }

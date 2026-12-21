@@ -20,9 +20,7 @@ struct MenuContent: View {
     var running: Bool { model.status == .running || model.status == .needsPermission }
 
     private func openManage() {
-        model.openManageWindow = { openWindow(id: "manage") }
-        NSApp.activate(ignoringOtherApps: true)
-        openWindow(id: "manage")
+        model.openManage()
     }
 
     var body: some View {

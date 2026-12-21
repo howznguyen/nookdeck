@@ -51,9 +51,12 @@ final class DesktopDeckController: NSObject, NSWindowDelegate, WKNavigationDeleg
     }
 
     func show() {
+        if NSApp.activationPolicy() == .prohibited {
+            NSApp.setActivationPolicy(.accessory)
+        }
         let panel = ensurePanel()
         updateReachabilityUI(for: model.status)
-        panel.orderFront(nil)
+        panel.orderFrontRegardless()
         model.desktopDeckVisible = true
         if isReachable(model.status) && !hasLoaded {
             loadDeck()
