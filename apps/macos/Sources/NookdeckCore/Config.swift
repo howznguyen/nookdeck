@@ -45,6 +45,28 @@ public struct AppConfig: Equatable {
     public var apiBase: URL { URL(string: "http://127.0.0.1:\(port)")! }
     public var manageURL: URL { URL(string: "http://localhost:\(port)/manage/")! }
 
+    public func deckURL(pin: String? = nil) -> URL {
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = "localhost"
+        components.port = port
+        components.path = "/"
+        var items: [URLQueryItem] = []
+        if let pin, !pin.isEmpty {
+            items.append(URLQueryItem(name: "pin", value: pin))
+        }
+        items.append(URLQueryItem(name: "desktop", value: "1"))
+        components.queryItems = items
+        return components.url!
+    }
+
+    public func isLocalAppURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
+        guard let host = url.host?.lowercased(), host == "localhost" || host == "127.0.0.1" else { return false }
+        let effectivePort = url.port ?? (scheme == "https" ? 443 : 80)
+        return effectivePort == port
+    }
+
     /// What the agent's own commands need to find the same instance (merged over the app's environment).
     public var childEnvironment: [String: String] {
         var e: [String: String] = [:]

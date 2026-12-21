@@ -19,20 +19,29 @@ struct MenuContent: View {
 
     var running: Bool { model.status == .running || model.status == .needsPermission }
 
+    private func openManage() {
+        model.openManageWindow = { openWindow(id: "manage") }
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: "manage")
+    }
+
     var body: some View {
         // status line: a coloured dot and the state; disabled, it is information
         Button { } label: { Label { Text(statusText) } icon: { Image(nsImage: MenuIcons.dot(for: model.status)) } }.disabled(true)
         if let e = model.error { Button(e) { model.error = nil } }
         if model.status == .needsPermission, let p = model.doctor?.problems.first {
-            Button(p.title) { model.openManage() }
+            Button(p.title) { openManage() }
         }
         if running { Text(model.strings.phones(model.phones, model.lang)).disabled(true) }
         Divider()
+        Button(model.t("menu.openApp")) { openManage() }
+        Button(model.desktopDeckVisible ? model.t("menu.hideDesktopDeck") : model.t("menu.desktopDeck")) {
+            model.toggleDesktopDeck()
+        }
         Button(model.t("menu.pair")) {
             NSApp.activate(ignoringOtherApps: true)
             openWindow(id: "pair")
         }.disabled(!running)
-        Button(model.t("menu.openManage")) { model.openManage() }.disabled(!running)
         Divider()
         if running {
             Button(model.t("menu.restart")) { Task { await model.restartAgent() } }.disabled(model.busy != nil)
@@ -44,7 +53,8 @@ struct MenuContent: View {
         updateItems
         Toggle(model.t("menu.openAtLogin"), isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))
         Menu(model.t("menu.help")) {
-            Button(model.t("menu.help.permissions")) { model.openManage() }.disabled(!running)
+            Button(model.t("menu.openBrowser")) { model.openManageInBrowser() }.disabled(!running)
+            Button(model.t("menu.help.permissions")) { openManage() }.disabled(!running)
             Button(model.t("menu.help.logs")) { model.openLogs() }
             Button(model.t("menu.help.docs")) { model.openDocs() }
             Button(model.t("menu.help.website")) { model.openWebsite() }

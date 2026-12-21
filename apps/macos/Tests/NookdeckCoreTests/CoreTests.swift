@@ -38,6 +38,34 @@ final class ConfigTests: XCTestCase {
         XCTAssertFalse(c.sandbox)
         XCTAssertEqual(c.label, "dev.nookdeck.agent")
     }
+
+    func testDeckURL() {
+        let c = AppConfig.from(env: [:], userHome: home)
+        XCTAssertEqual(c.deckURL().absoluteString, "http://localhost:7420/?desktop=1")
+        XCTAssertEqual(c.deckURL(pin: nil).absoluteString, "http://localhost:7420/?desktop=1")
+        XCTAssertEqual(c.deckURL(pin: "").absoluteString, "http://localhost:7420/?desktop=1")
+        XCTAssertEqual(c.deckURL(pin: "123456").absoluteString, "http://localhost:7420/?pin=123456&desktop=1")
+        XCTAssertEqual(c.deckURL(pin: "12 34&5=6").absoluteString, "http://localhost:7420/?pin=12%2034%265%3D6&desktop=1")
+
+        let custom = AppConfig.from(env: ["NOOKDECK_PORT": "7633"], userHome: home)
+        XCTAssertEqual(custom.deckURL(pin: "654321").absoluteString, "http://localhost:7633/?pin=654321&desktop=1")
+    }
+
+    func testIsLocalAppURL() {
+        let c = AppConfig.from(env: [:], userHome: home)
+        XCTAssertTrue(c.isLocalAppURL(URL(string: "http://localhost:7420/manage/")!))
+        XCTAssertTrue(c.isLocalAppURL(URL(string: "http://127.0.0.1:7420/?desktop=1")!))
+        XCTAssertTrue(c.isLocalAppURL(URL(string: "https://localhost:7420/manage/")!))
+        XCTAssertTrue(c.isLocalAppURL(URL(string: "HTTP://LOCALHOST:7420/")!))
+        XCTAssertFalse(c.isLocalAppURL(URL(string: "http://localhost:7421/manage/")!))
+        XCTAssertFalse(c.isLocalAppURL(URL(string: "http://127.0.0.1:8080/")!))
+        XCTAssertFalse(c.isLocalAppURL(URL(string: "http://localhost/manage/")!))
+        XCTAssertFalse(c.isLocalAppURL(URL(string: "https://nookdeck.app")!))
+        XCTAssertFalse(c.isLocalAppURL(URL(string: "https://github.com/howznguyen/nookdeck")!))
+        XCTAssertFalse(c.isLocalAppURL(URL(string: "https://ko-fi.com/howznguyen")!))
+        XCTAssertFalse(c.isLocalAppURL(URL(string: "file:///tmp/test.html")!))
+        XCTAssertFalse(c.isLocalAppURL(URL(string: "mailto:hi@nookdeck.app")!))
+    }
 }
 
 final class VersionTests: XCTestCase {
@@ -148,7 +176,10 @@ final class StringsTests: XCTestCase {
     func testKeysTheAppUsesExist() throws {
         let s = try Self.shared()
         let used = ["status.running", "status.stopped", "status.settingUp", "status.needsPermission", "status.unreachable", "status.starting", "status.stopping", "status.restarting",
-                    "menu.pair", "menu.openManage", "menu.start", "menu.stop", "menu.restart", "menu.checkUpdates", "menu.checking", "menu.updateNow", "menu.updateAvailable", "menu.upToDate",
+                    "menu.pair", "menu.openManage", "menu.openApp", "menu.openBrowser", "menu.desktopDeck", "menu.hideDesktopDeck",
+                    "manage.title", "manage.back", "manage.forward", "manage.reload", "manage.openBrowser",
+                    "deck.title", "deck.pinOnTop", "deck.notRunning",
+                    "menu.start", "menu.stop", "menu.restart", "menu.checkUpdates", "menu.checking", "menu.updateNow", "menu.updateAvailable", "menu.upToDate",
                     "menu.openAtLogin", "menu.help", "menu.help.permissions", "menu.help.logs", "menu.help.website", "menu.help.docs", "menu.star", "menu.kofi", "menu.version", "menu.quit", "menu.quit.hint",
                     "pair.title", "pair.scan", "pair.scan.wifi", "pair.scan.tailscale", "pair.qrLabel", "pair.pin", "pair.newPin", "pair.via", "pair.copyLink", "pair.copied", "pair.loading", "pair.done", "pair.error", "pair.notRunning",
                     "error.startFailed", "error.stopFailed", "error.restartFailed", "error.setupFailed", "error.updateCheckFailed", "error.updateFailed", "error.loginItemFailed", "common.retry", "common.close"]

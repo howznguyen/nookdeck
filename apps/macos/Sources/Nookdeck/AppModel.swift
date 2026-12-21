@@ -25,6 +25,10 @@ final class AppModel: ObservableObject {
     @Published var error: String?
     @Published var loginEnabled = false
     @Published var agentVersion: String?
+    @Published var desktopDeckVisible = false
+
+    var openManageWindow: (() -> Void)?
+    private lazy var desktopDeck = DesktopDeckController(model: self)
 
     private var busyInstall = false
     private var tick = 0
@@ -123,7 +127,18 @@ final class AppModel: ObservableObject {
     func restartAgent() async { await run("status.restarting", errorKey: "error.restartFailed") { try await service.restart() } }
     func stopAgent() async { await run("status.stopping", errorKey: "error.stopFailed", wait: false) { try await service.stop() } }
 
-    func openManage() { NSWorkspace.shared.open(config.manageURL) }
+    func openManage() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let openManageWindow {
+            openManageWindow()
+        } else {
+            openManageInBrowser()
+        }
+    }
+    func openManageInBrowser(url: URL? = nil) { NSWorkspace.shared.open(url ?? config.manageURL) }
+    func toggleDesktopDeck() { desktopDeck.toggle() }
+    func showDesktopDeck() { desktopDeck.show() }
+    func hideDesktopDeck() { desktopDeck.hide() }
     func openLogs() {
         try? FileManager.default.createDirectory(at: config.logsDir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(config.logsDir)
