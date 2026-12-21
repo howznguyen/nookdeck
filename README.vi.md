@@ -365,6 +365,16 @@ Nookdeck miễn phí và được làm trong thời gian rảnh. Nếu thấy h�
 
 <p><a href="https://ko-fi.com/howznguyen"><img alt="Support Nookdeck on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20Nookdeck-FF5E5B?logo=ko-fi&logoColor=white"></a> <a href="https://github.com/howznguyen/nookdeck/stargazers"><img alt="Star Nookdeck on GitHub" src="https://img.shields.io/github/stars/howznguyen/nookdeck?style=social"></a></p>
 
+## Lịch sử sao
+
+<a href="https://www.star-history.com/#howznguyen/nookdeck&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=howznguyen/nookdeck&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=howznguyen/nookdeck&type=Date" />
+   <img alt="Biểu đồ Star History" src="https://api.star-history.com/svg?repos=howznguyen/nookdeck&type=Date" />
+ </picture>
+</a>
+
 ## Ghi công
 
 - Icon: [Tabler Icons](https://tabler.io/icons) (MIT) và [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT).

@@ -366,6 +366,16 @@ Nookdeck est gratuit et développé sur mon temps libre. S'il vous est utile :
 
 <p><a href="https://ko-fi.com/howznguyen"><img alt="Soutenir Nookdeck sur Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20Nookdeck-FF5E5B?logo=ko-fi&logoColor=white"></a> <a href="https://github.com/howznguyen/nookdeck/stargazers"><img alt="Mettre une étoile à Nookdeck sur GitHub" src="https://img.shields.io/github/stars/howznguyen/nookdeck?style=social"></a></p>
 
+## Historique des étoiles
+
+<a href="https://www.star-history.com/#howznguyen/nookdeck&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=howznguyen/nookdeck&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=howznguyen/nookdeck&type=Date" />
+   <img alt="Graphique Star History" src="https://api.star-history.com/svg?repos=howznguyen/nookdeck&type=Date" />
+ </picture>
+</a>
+
 ## Crédits
 
 - Icônes : [Tabler Icons](https://tabler.io/icons) (MIT) et [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT).
