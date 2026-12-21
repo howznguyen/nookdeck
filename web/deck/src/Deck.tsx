@@ -16,7 +16,7 @@ import { ScreenLayer, ScreenSheet } from './screen'
 import { swapPreview } from './swap'
 import { LiveBadge, OnAirSign, OnAirTile } from './onair'
 import { liveView, signVisible, PEEK_MS, type LiveView } from './live-logic'
-import { DOTS_FLASH_MS, dotsVisible, edgeWrap, swipeTarget } from './page-logic'
+import { DOTS_FLASH_MS, createSwipeSettle, dotsVisible, edgeWrap, swipeTarget, type SwipeSettle } from './page-logic'
 import type { OnAirMsg } from '../../shared/onair'
 import { coreTileOf, previewSlot } from './plugin-logic'
 import { CameraView, setCameraBase } from './camera'
@@ -1107,9 +1107,23 @@ export function Deck(props: DeckProps) {
   const boxRef = useRef(box)
   boxRef.current = box
   const swiped = useRef(0)
-  const touching = useRef(false)
-  const startIdx = useRef(-1)
-  const settleT = useRef(0)
+  const goToRef = useRef<(i: number, force?: boolean) => void>(() => {})
+  const swipeGuardRef = useRef<SwipeSettle | null>(null)
+  if (!swipeGuardRef.current) {
+    swipeGuardRef.current = createSwipeSettle({
+      setTimer: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimer: (id) => window.clearTimeout(id),
+      readPage: () => {
+        const s = stripRef.current
+        if (s && s.clientWidth) return { index: Math.round(s.scrollLeft / s.clientWidth), ready: true }
+        return { index: idxRef.current, ready: false }
+      },
+      pageCount: () => pagesRef.current.length,
+      clampTo: (to) => goToRef.current(to, true),
+    })
+  }
+  const swipeGuard = swipeGuardRef.current
+  useEffect(() => () => swipeGuard.reset(), [])
   const lastScroll = useRef(0)
   const pendScroll = useRef(0)
   const vpRef = useRef(vp)
@@ -1354,12 +1368,15 @@ export function Deck(props: DeckProps) {
     const put = () => {
       const el = stripRef.current
       if (!el) return
-      if (!force && (touching.current || Date.now() - lastScroll.current < 120) && tries++ < 40) {
+      if (!force && (swipeGuard.isTouching() || Date.now() - lastScroll.current < 120) && tries++ < 40) {
         pendScroll.current = window.setTimeout(put, 130)
         return
       }
       const x = idxRef.current * el.clientWidth
-      if (Math.abs(el.scrollLeft - x) > 1) el.scrollLeft = x // instant: Safari 12 has no smooth scrollTo
+      if (Math.abs(el.scrollLeft - x) > 1) {
+        swipeGuard.reset()
+        el.scrollLeft = x // instant: Safari 12 has no smooth scrollTo
+      }
     }
     put()
   }
@@ -1370,10 +1387,12 @@ export function Deck(props: DeckProps) {
   }
   /** User-initiated page change. */
   const goTo = (i: number, force?: boolean) => {
+    swipeGuard.reset()
     scrollTo(i, force)
     const p = pagesRef.current[i]
     if (p) report(p)
   }
+  goToRef.current = goTo
 
   const hmode = st.status === 'pair' ? 'full' : headerMode(st.layout ? st.layout.theme : undefined)
   // measure the room the grid has (local frame, so it is right when the deck is rotated)
@@ -1428,7 +1447,7 @@ export function Deck(props: DeckProps) {
     const snap = () => {
       const s = stripRef.current
       if (!s) return
-      if (touching.current || Date.now() - lastScroll.current < 120) {
+      if (swipeGuard.isTouching() || Date.now() - lastScroll.current < 120) {
         window.clearTimeout(pendScroll.current)
         pendScroll.current = window.setTimeout(snap, 130)
         return
@@ -1445,8 +1464,13 @@ export function Deck(props: DeckProps) {
   useEffect(() => {
     const s = stripRef.current
     if (!s) return
-    const on = () => { touching.current = true; window.clearTimeout(pendScroll.current); if (startIdx.current < 0 || !settleT.current) startIdx.current = idxRef.current }
-    const off = () => { touching.current = false }
+    const on = (e: TouchEvent) => {
+      window.clearTimeout(pendScroll.current)
+      swipeGuard.touchStart(e.touches ? e.touches.length : 1)
+    }
+    const off = (e: TouchEvent) => {
+      swipeGuard.touchEnd(e.touches ? e.touches.length : 0)
+    }
     s.addEventListener('touchstart', on, { passive: true })
     s.addEventListener('touchend', off, { passive: true })
     s.addEventListener('touchcancel', off, { passive: true })
@@ -1489,7 +1513,7 @@ export function Deck(props: DeckProps) {
       if (j < 0) return
       swiped.current = Date.now()
       window.setTimeout(() => {
-        startIdx.current = -1 // a wrap jump is wanted: settle() must not clamp it back to one page from the start
+        swipeGuard.reset() // a wrap jump is wanted: settle() must not clamp it back to one page from the start
         goTo(j, true)
       }, 0)
     }
@@ -1680,24 +1704,9 @@ export function Deck(props: DeckProps) {
     }
   }, [rotated, st.status])
 
-  /** One swipe moves one page: when the strip settles more than a page from where the touch began (no scroll-snap-stop on iOS 12 / old Chrome), step back to start +/- 1. */
-  const settle = () => {
-    settleT.current = 0
-    const s = stripRef.current
-    if (!s || !s.clientWidth || touching.current) return
-    const st = startIdx.current
-    startIdx.current = -1
-    if (st < 0) return
-    const i = Math.round(s.scrollLeft / s.clientWidth)
-    if (Math.abs(i - st) > 1) {
-      const to = Math.max(0, Math.min(pagesRef.current.length - 1, st + (i > st ? 1 : -1)))
-      goTo(to, true)
-    }
-  }
   const onScroll = () => {
     lastScroll.current = Date.now()
-    window.clearTimeout(settleT.current)
-    settleT.current = window.setTimeout(settle, 150)
+    swipeGuard.scroll()
     cancelAnimationFrame(raf.current)
     raf.current = requestAnimationFrame(() => {
       const s = stripRef.current

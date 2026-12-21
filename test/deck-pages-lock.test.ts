@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dotsVisible, edgeWrap, swipeTarget, DOTS_FLASH_MS } from "../web/deck/src/page-logic";
+import { createSwipeSettle, dotsVisible, edgeWrap, swipeTarget, DOTS_FLASH_MS, SWIPE_SETTLE_MS } from "../web/deck/src/page-logic";
 import { fitTextSize, textEm } from "../web/deck/src/now-playing-utils";
 import { isLockAction, isLockKeys, sleepTargets } from "../web/shared/lock";
 
@@ -56,6 +56,124 @@ test("dotsVisible: always when not hidden; hidden dots only during the flash", (
   expect(dotsVisible(true, 0, 1000)).toBe(false);
   expect(dotsVisible(true, 1000 + DOTS_FLASH_MS, 1000)).toBe(true);
   expect(dotsVisible(true, 999, 1000)).toBe(false);
+});
+
+describe("createSwipeSettle: rapid consecutive swipes vs single long fling (#30)", () => {
+  const harness = (pages = 7, start = 0) => {
+    let now = 0;
+    let nextId = 1;
+    const timers = new Map<number, { at: number; fn: () => void }>();
+    let cleared = 0;
+    let scrollPage = start;
+    const clamped: number[] = [];
+    const guard = createSwipeSettle({
+      setTimer: (fn, ms) => { const id = nextId++; timers.set(id, { at: now + ms, fn }); return id; },
+      clearTimer: (id) => { if (timers.delete(id)) cleared++; },
+      readPage: () => ({ index: Math.round(scrollPage), ready: true }),
+      pageCount: () => pages,
+      clampTo: (to) => { clamped.push(to); scrollPage = to; },
+    });
+    const advance = (ms: number) => {
+      const target = now + ms;
+      while (true) {
+        let soonest: [number, { at: number; fn: () => void }] | null = null;
+        for (const entry of timers) if (entry[1].at <= target && (!soonest || entry[1].at < soonest[1].at)) soonest = entry;
+        if (!soonest) break;
+        timers.delete(soonest[0]);
+        now = soonest[1].at;
+        soonest[1].fn();
+      }
+      now = target;
+    };
+    const scrollTo = (p: number) => { scrollPage = p; guard.scroll(); };
+    return { guard, advance, scrollTo, page: () => Math.round(scrollPage), clamped, cleared: () => cleared, pending: () => timers.size };
+  };
+
+  test("three rapid consecutive swipes before settle advance three pages and stay there", () => {
+    const h = harness(7, 0);
+    // swipe 1: page 0 -> 1, lift, scroll settles past halfway (0.8 -> 1)
+    h.guard.touchStart(1);
+    h.scrollTo(0.8);
+    h.guard.touchEnd(0);
+    h.advance(60); // still well inside SWIPE_SETTLE_MS (150ms)
+    expect(h.pending()).toBe(1);
+
+    // swipe 2 starts before swipe 1's settle timer fires: cancels old timer and starts fresh from page 1
+    h.guard.touchStart(1);
+    expect(h.pending()).toBe(0);
+    h.scrollTo(1.9);
+    h.guard.touchEnd(0);
+    h.advance(60);
+
+    // swipe 3 starts before swipe 2's settle timer fires: starts fresh from page 2 -> lands on page 3 (page 4 in 1-based)
+    h.guard.touchStart(1);
+    h.scrollTo(3);
+    h.guard.touchEnd(0);
+
+    // let the strip come to rest
+    h.advance(SWIPE_SETTLE_MS + 50);
+    expect(h.clamped).toEqual([]);
+    expect(h.page()).toBe(3);
+  });
+
+  test("a single long fling across multiple pages still advances only one page (both directions)", () => {
+    const fwd = harness(7, 0);
+    fwd.guard.touchStart(1);
+    fwd.scrollTo(1);
+    fwd.guard.touchEnd(0);
+    fwd.advance(40); fwd.scrollTo(2);
+    fwd.advance(40); fwd.scrollTo(3);
+    fwd.advance(SWIPE_SETTLE_MS + 10);
+    expect(fwd.clamped).toEqual([1]);
+    expect(fwd.page()).toBe(1);
+
+    const back = harness(7, 5);
+    back.guard.touchStart(1);
+    back.scrollTo(4);
+    back.guard.touchEnd(0);
+    back.advance(40); back.scrollTo(2);
+    back.advance(SWIPE_SETTLE_MS + 10);
+    expect(back.clamped).toEqual([4]);
+    expect(back.page()).toBe(4);
+  });
+
+  test("a second finger touching mid-fling does not reset the starting page", () => {
+    const h = harness(7, 0);
+    h.guard.touchStart(1);
+    h.scrollTo(2);
+    h.guard.touchStart(2); // 2nd finger down while 1st is still touching
+    h.scrollTo(3);
+    h.guard.touchEnd(1); // 1 finger still down
+    expect(h.guard.isTouching()).toBe(true);
+    h.guard.touchEnd(0);
+    h.advance(SWIPE_SETTLE_MS + 10);
+    expect(h.clamped).toEqual([1]);
+    expect(h.page()).toBe(1);
+  });
+
+  test("dragging past one page and holding still past settle time still clamps on release", () => {
+    const h = harness(7, 0);
+    h.guard.touchStart(1);
+    h.scrollTo(2);
+    h.advance(SWIPE_SETTLE_MS + 50); // settle fires while still touching: ignored
+    expect(h.clamped).toEqual([]);
+    h.guard.touchEnd(0); // lift without further scroll
+    h.advance(SWIPE_SETTLE_MS + 10);
+    expect(h.clamped).toEqual([1]);
+  });
+
+  test("programmatic reset cancels a pending swipe settle", () => {
+    const h = harness(7, 0);
+    h.guard.touchStart(1);
+    h.scrollTo(1);
+    h.guard.touchEnd(0);
+    h.advance(50);
+    h.guard.reset(); // e.g. user tapped page dot 5 or wrap jump
+    h.scrollTo(4);
+    h.advance(SWIPE_SETTLE_MS + 50);
+    expect(h.clamped).toEqual([]);
+    expect(h.page()).toBe(4);
+  });
 });
 
 describe("fitTextSize: the now-playing title shrinks to fit", () => {

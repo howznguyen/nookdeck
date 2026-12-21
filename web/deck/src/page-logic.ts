@@ -33,3 +33,87 @@ export const DOTS_FLASH_MS = 1500
 export function dotsVisible(hide: boolean | undefined, flashUntil: number, now: number): boolean {
   return !hide || flashUntil > now
 }
+
+/** Delay (ms) after the last scroll event before checking whether a single swipe overshot by more than one page. */
+export const SWIPE_SETTLE_MS = 150
+
+export interface SwipeSettleEnv {
+  setTimer: (fn: () => void, ms: number) => number
+  clearTimer: (id: number) => void
+  /** Current strip page index; ready is false when the strip is unmounted or zero-width. */
+  readPage: () => { index: number; ready: boolean }
+  pageCount: () => number
+  clampTo: (index: number) => void
+}
+
+export interface SwipeSettle {
+  touchStart: (touchCount?: number) => void
+  touchEnd: (remainingTouches?: number) => void
+  scroll: () => void
+  reset: () => void
+  isTouching: () => boolean
+}
+
+/**
+ * One-page-per-swipe guard for the native horizontal strip (browsers without CSS scroll-snap-stop: always).
+ * Each new touch from rest cancels any pending settle check from the previous swipe and captures a fresh starting page
+ * from the strip's live scroll position, so rapid consecutive swipes advance one page per swipe while a single long fling
+ * still clamps to start +/- 1.
+ */
+export function createSwipeSettle(env: SwipeSettleEnv): SwipeSettle {
+  let touching = false
+  let startIdx = -1
+  let timer = 0
+
+  const cancel = () => {
+    if (timer) {
+      env.clearTimer(timer)
+      timer = 0
+    }
+  }
+
+  const settle = () => {
+    timer = 0
+    if (touching) return
+    const cur = env.readPage()
+    if (!cur.ready) return
+    const st = startIdx
+    startIdx = -1
+    if (st < 0) return
+    if (Math.abs(cur.index - st) > 1) {
+      const n = env.pageCount()
+      if (n <= 0) return
+      const to = Math.max(0, Math.min(n - 1, st + (cur.index > st ? 1 : -1)))
+      env.clampTo(to)
+    }
+  }
+
+  const schedule = () => {
+    cancel()
+    if (startIdx >= 0) timer = env.setTimer(settle, SWIPE_SETTLE_MS)
+  }
+
+  return {
+    touchStart: (touchCount) => {
+      cancel()
+      if (!touching) {
+        startIdx = env.readPage().index
+      }
+      if (touchCount === undefined || touchCount > 0) touching = true
+    },
+    touchEnd: (remainingTouches) => {
+      const rem = remainingTouches === undefined ? 0 : remainingTouches
+      if (rem > 0) return
+      touching = false
+      if (startIdx >= 0 && !timer) schedule()
+    },
+    scroll: () => {
+      if (startIdx >= 0) schedule()
+    },
+    reset: () => {
+      cancel()
+      startIdx = -1
+    },
+    isTouching: () => touching,
+  }
+}
