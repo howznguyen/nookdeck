@@ -1,7 +1,9 @@
 /** Theme packs that ship inside the binary (offline, the default, not removable): themes/builtin/<name>/, embedded with static imports. */
 import nookdeckPack from "../../themes/builtin/nookdeck/nookdeck.json";
 import classicPack from "../../themes/builtin/nookdeck-classic/nookdeck.json";
+import ditherPack from "../../themes/builtin/dither/nookdeck.json";
 import nookdeckCss from "../../themes/builtin/nookdeck/theme.css" with { type: "text" };
+import ditherCss from "../../themes/builtin/dither/theme.css" with { type: "text" };
 import type { Files } from "./store";
 
 const enc = (v: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(v));
@@ -10,4 +12,5 @@ const enc = (v: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(
 export const BUILTIN_THEMES: Files[] = [
   new Map<string, Uint8Array>([["nookdeck.json", enc(classicPack)]]),
   new Map<string, Uint8Array>([["nookdeck.json", enc(nookdeckPack)], ["theme.css", new TextEncoder().encode(nookdeckCss)]]),
+  new Map<string, Uint8Array>([["nookdeck.json", enc(ditherPack)], ["theme.css", new TextEncoder().encode(ditherCss)]]),
 ];

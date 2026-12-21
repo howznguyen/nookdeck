@@ -39,10 +39,12 @@ describe("the demo's tile page: the message", () => {
 
 describe("the demo's tile page: the look", () => {
   test("a built-in pack id gives its look for the mode", () => {
-    expect(TILE_PACKS).toEqual(["dev.nookdeck.nookdeck", "dev.nookdeck.nookdeck-classic"]);
+    expect(TILE_PACKS).toEqual(["dev.nookdeck.nookdeck", "dev.nookdeck.nookdeck-classic", "dev.nookdeck.dither"]);
     expect(tileLook("dev.nookdeck.nookdeck", undefined)).toMatchObject({ mode: "dark", tile: "#151923", radius: 14, source: { variant: "midnight" } });
     expect(tileLook("dev.nookdeck.nookdeck", "light")).toMatchObject({ mode: "light", tile: "#ffffff", source: { variant: "paper" } });
     expect(tileLook("dev.nookdeck.nookdeck-classic", "light")).toMatchObject({ mode: "light", source: { variant: "light" } });
+    expect(tileLook("dev.nookdeck.dither", undefined)).toMatchObject({ mode: "dark", font: "mono", source: { variant: "ink" } });
+    expect(tileLook("dev.nookdeck.dither", "light")).toMatchObject({ mode: "light", font: "mono", source: { variant: "paper" } });
     expect(tileLook("dev.other.pack", "light")).toEqual({ mode: "light" } as any);
   });
   test("an object is taken as it is; mode settles its auto pair", () => {

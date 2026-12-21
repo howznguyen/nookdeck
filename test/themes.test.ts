@@ -492,3 +492,21 @@ describe("nookdeck theme export <dir>", () => {
     expect(man).toMatchObject({ type: "theme", id: "dev.me.cli", name: "CLI" });
   });
 });
+
+describe("built-in Dither theme pack", () => {
+  test("loads with all four variants, accent options, Auto pair, and scoped CSS", async () => {
+    const d = tmp("pd-dither-");
+    const ps = new PluginStore({ dir: join(d, "p"), stateFile: join(d, "p.json") });
+    const store = new ThemeStore({ dir: join(d, "t"), stateFile: join(d, "t.json"), resolve: (s) => ps.resolveSource(s), builtin: BUILTIN_THEMES });
+    await store.load();
+    const summary = store.summary("dev.nookdeck.dither");
+    expect(summary).toMatchObject({ id: "dev.nookdeck.dither", name: "Dither", builtin: true, auto: { light: "paper", dark: "ink" } });
+    expect(summary?.variants.map((v) => v.id)).toEqual(["ink", "paper", "phosphor", "amber"]);
+    const resolved = store.resolveApply("dev.nookdeck.dither", { variant: "paper", options: { accent: "cyan" } });
+    expect(resolved.look).toMatchObject({ mode: "light", font: "mono", accent: "#0e7490" });
+    const css = await store.css("dev.nookdeck.dither");
+    expect(css).toContain('.pd-root[data-theme-pkg="dev.nookdeck.dither"]');
+    expect(css).toContain('[data-theme-variant="paper"]');
+    expect(css).toContain("radial-gradient");
+  });
+});

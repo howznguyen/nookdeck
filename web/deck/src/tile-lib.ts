@@ -4,6 +4,7 @@
  */
 import { cleanRender } from '../../../src/plugins/render'
 import classic from '../../../themes/builtin/nookdeck-classic/nookdeck.json'
+import dither from '../../../themes/builtin/dither/nookdeck.json'
 import nookdeck from '../../../themes/builtin/nookdeck/nookdeck.json'
 import { PLUGIN_RENDERS, parsePluginItem } from './plugin-logic'
 import type { PluginRender, PluginSlot } from './plugin-logic'
@@ -61,7 +62,7 @@ interface Pack {
   theme?: { [k: string]: unknown }
   variants: { id: string; mode?: string; theme: { [k: string]: unknown } }[]
 }
-const PACKS = [nookdeck, classic] as unknown as Pack[]
+const PACKS = [nookdeck, classic, dither] as unknown as Pack[]
 export const TILE_PACKS = PACKS.map((p) => p.id)
 
 /**
