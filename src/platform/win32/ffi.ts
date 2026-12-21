@@ -1,4 +1,5 @@
 import { decodeVkScan, INPUT_SIZE, packInputs, type KeyEvent, type VkScan } from "./keys";
+import { parseWinPowerStatus, type BatteryStats } from "../../stats";
 
 /**
  * The few Win32 calls Nookdeck makes through bun:ffi: SendInput (keys), GetLastInputInfo (idle),
@@ -26,7 +27,10 @@ function load(): Win | null {
         GetProcessWindowStation: { args: [], returns: T.ptr },
         GetUserObjectInformationW: { args: [T.ptr, T.i32, T.ptr, T.u32, T.ptr], returns: T.bool },
       }).symbols,
-      kernel32: ffi.dlopen("kernel32.dll", { GetTickCount: { args: [], returns: T.u32 } }).symbols,
+      kernel32: ffi.dlopen("kernel32.dll", {
+        GetTickCount: { args: [], returns: T.u32 },
+        GetSystemPowerStatus: { args: [T.ptr], returns: T.bool },
+      }).symbols,
       advapi32: ffi.dlopen("advapi32.dll", {
         CredReadW: { args: [T.ptr, T.u32, T.u32, T.ptr], returns: T.bool },
         CredWriteW: { args: [T.ptr, T.u32], returns: T.bool },
@@ -73,6 +77,19 @@ export function idleSeconds(): number | null {
     return ((now - last) >>> 0) / 1000; // GetTickCount wraps every 49 days: unsigned subtraction
   } catch {
     return null;
+  }
+}
+
+/** Laptop battery status via Win32 GetSystemPowerStatus; undefined on desktops or when unavailable. */
+export function readSystemPowerStatus(): BatteryStats | undefined {
+  const w = load();
+  if (!w) return undefined;
+  try {
+    const buf = Buffer.alloc(12);
+    if (!w.kernel32.GetSystemPowerStatus(w.ffi.ptr(buf))) return undefined;
+    return parseWinPowerStatus(buf);
+  } catch {
+    return undefined;
   }
 }
 

@@ -31,6 +31,8 @@ import { Icons, IMG_ID_RE, BUNDLE_ID_RE, UPLOAD_MAX } from "./icons";
 import { QuotaHistory } from "./ai/history";
 import { CATALOG, DECK_BUILD } from "./assets.gen";
 import { NEAR_END_MS, NEAR_END_S, LastMediaStore, MediaTracker, openMediaApp as realOpenMediaApp, parseControl, resumeMedia as realResumeMedia, seekMedia as realSeekMedia, type MediaApp, type RawMedia } from "./media";
+import { clampBrightness, cleanDisplays } from "./brightness";
+import type { DisplayInfo } from "./platform/types";
 import type { StartStatsOptions, Stats } from "./stats";
 import type { VolumeChange, VolumeState } from "./actions";
 import { AiHub, QUOTA_SOURCE, realAiSources, type AiProviderId, type AiSources } from "./ai";
@@ -111,6 +113,10 @@ export interface Deps {
   listAudioDevices: () => Promise<AudioDevice[]>;
   /** Switches the system default output or input audio device. */
   setDefaultAudioDevice: (id: string, kind: "output" | "input") => Promise<void>;
+  /** Controllable displays for the brightness widget. */
+  listDisplays: () => Promise<DisplayInfo[]>;
+  /** Sets a display's brightness (integer 0-100). */
+  setDisplayBrightness: (id: string, level: number) => Promise<void>;
 }
 
 export interface StartOptions {
@@ -192,6 +198,8 @@ export interface StartOptions {
   idleSeconds?: () => Promise<number | null>;
   /** PC idle poll interval when autoIdle is enabled and a phone is connected (default 5000 ms). */
   autoIdlePollMs?: number;
+  /** Display brightness poll interval when a brightness widget is on the layout and a phone is connected (default 10000 ms). */
+  displaysPollMs?: number;
   questionTimeoutMs?: number;
   /** Plugin store and the network/shell the plugins use (tests: temp dirs and fakes). */
   plugins?: PluginStore;
@@ -249,6 +257,11 @@ export async function startServer(opts: StartOptions = {}) {
     topProcesses: opts.deps?.topProcesses ?? realTopProcesses,
     listAudioDevices: opts.deps?.listAudioDevices ?? (() => (platform.listAudioDevices ? platform.listAudioDevices().catch(() => []) : Promise.resolve([]))),
     setDefaultAudioDevice: opts.deps?.setDefaultAudioDevice ?? ((id, kind) => (platform.setDefaultAudioDevice ? platform.setDefaultAudioDevice(id, kind) : Promise.reject(new Error("Audio device switching is not supported on this operating system")))),
+    listDisplays: opts.deps?.listDisplays ?? (() => (platform.listDisplays ? platform.listDisplays() : Promise.resolve([]))),
+    setDisplayBrightness: opts.deps?.setDisplayBrightness ?? (async (id, level) => {
+      if (!platform.setDisplayBrightness) throw new Error("display brightness control is not supported on this platform");
+      await platform.setDisplayBrightness(id, level);
+    }),
   };
   const toolStates = new ToolStates();
   // several Claude accounts / Codex profiles (PhoneBox #538, #633): extra config folders, read-only
@@ -305,7 +318,7 @@ export async function startServer(opts: StartOptions = {}) {
   let layoutAssets: Record<string, any> = await icons.layoutAssets(layout).catch(() => ({}));
   /** The layout and its icons as WebSocket messages (big icon maps go in parts first: see ws-frames.ts). */
   const sendLayout = (ws: ServerWebSocket<WsData>) => { try { for (const f of layoutFrames(layout, layoutAssets)) ws.send(f); } catch {} };
-  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); syncAutoIdleNeed(); syncAudioNeed(); };
+  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); syncDisplaysNeed(); syncAutoIdleNeed(); syncAudioNeed(); };
   let catalogGz: Uint8Array | undefined;
   const sounds = opts.sounds ?? new SoundLibrary();
   const player = new SoundPlayer({ spawn: opts.soundSpawn, which: opts.soundWhich, onChange: (ids) => broadcast({ type: "sounds-playing", ids }) });
@@ -595,6 +608,8 @@ export async function startServer(opts: StartOptions = {}) {
   let lastStats: Stats | undefined;
   let stopStats: (() => void) | undefined;
   const hasGpuWidget = () => layout.pages.some((p) => p.items.some((i) => i.kind === "widget" && i.widget === "gpu"));
+  const hasBatteryWidget = () => layout.pages.some((p) => p.items.some((i) => i.kind === "widget" && i.widget === "battery"));
+  const hasBrightnessWidget = () => layout.pages.some((p) => p.items.some((i) => i.kind === "widget" && i.widget === "brightness"));
   const hasCpuRule = () => (layout.rules ?? []).some((r) => r.enabled && r.when.kind === "cpu-above");
   function syncStatsNeed(): void {
     const need = !stopped && (sockets.size > 0 || hasCpuRule());
@@ -603,13 +618,41 @@ export async function startServer(opts: StartOptions = {}) {
         lastStats = stats;
         rules.setCpu(stats.cpu);
         broadcast({ type: "stats", stats });
-      }, undefined, { gpu: hasGpuWidget });
+      }, undefined, { gpu: hasGpuWidget, battery: hasBatteryWidget });
     } else if (!need && stopStats) {
       stopStats();
       stopStats = undefined;
     }
   }
   syncStatsNeed();
+
+  // ----- controllable displays: polled only while sockets.size > 0 && hasBrightnessWidget() -----
+  let lastDisplays: DisplayInfo[] | undefined;
+  let displaysTimer: ReturnType<typeof setInterval> | undefined;
+  let displaysBusy = false;
+  const pollDisplays = async () => {
+    if (stopped || displaysBusy) return;
+    if (sockets.size === 0 || !hasBrightnessWidget()) return;
+    displaysBusy = true;
+    try {
+      const next = cleanDisplays(await deps.listDisplays().catch(() => []));
+      if (stopped || sockets.size === 0 || !hasBrightnessWidget()) return;
+      lastDisplays = next;
+      broadcast({ type: "displays", displays: next });
+    } finally {
+      displaysBusy = false;
+    }
+  };
+  function syncDisplaysNeed(): void {
+    const need = !stopped && sockets.size > 0 && hasBrightnessWidget();
+    if (need && !displaysTimer) {
+      void pollDisplays();
+      displaysTimer = setInterval(() => void pollDisplays(), opts.displaysPollMs ?? 10_000);
+    } else if (!need && displaysTimer) {
+      clearInterval(displaysTimer);
+      displaysTimer = undefined;
+    }
+  }
 
   // ----- auto night / PC idle sync: polled only while sockets.size > 0 && autoIdle.enabled -----
   const readAutoIdleSeconds = opts.idleSeconds ?? (() => platform.idleSeconds());
@@ -1541,6 +1584,13 @@ export async function startServer(opts: StartOptions = {}) {
         // what the management page needs to show the right key names: layouts always store cmd / option
         return json({ id: platform.id, label: platform.label, keyNames: platform.keyNames });
       }
+      if (path === "/api/displays" && req.method === "GET") {
+        const denied = await guardLocal(server, req);
+        if (denied) return denied;
+        const list = cleanDisplays(await deps.listDisplays().catch(() => []));
+        lastDisplays = list;
+        return json(list);
+      }
       if (path === "/api/report" && req.method === "GET") {
         // "Report a problem" on the manage page: a masked Markdown report for a GitHub issue (see report.ts)
         const denied = await guardLocal(server, req);
@@ -2040,6 +2090,8 @@ export async function startServer(opts: StartOptions = {}) {
         syncOnAirNeed();
         syncFrontAppNeed();
         syncStatsNeed();
+        if (hasBrightnessWidget() && lastDisplays !== undefined) send(ws, { type: "displays", displays: lastDisplays });
+        syncDisplaysNeed();
         if (pcIdle) send(ws, { type: "pc-idle", idle: true });
         syncAutoIdleNeed();
         if (hasAudioWidget()) {
@@ -2101,6 +2153,24 @@ export async function startServer(opts: StartOptions = {}) {
           }
           return;
         }
+        if (msg?.type === "brightness") {
+          const id = typeof msg.id === "string" ? msg.id.trim() : "";
+          const level = clampBrightness(msg.level);
+          if (!id || level === null) {
+            return send(ws, { type: "result", reqId, ok: false, error: "invalid display id or brightness level" });
+          }
+          try {
+            await deps.setDisplayBrightness(id, level);
+            if (lastDisplays) {
+              lastDisplays = lastDisplays.map((d) => (d.id === id ? { ...d, brightness: level } : d));
+              broadcast({ type: "displays", displays: lastDisplays });
+            }
+            send(ws, { type: "result", reqId, ok: true });
+          } catch (err: any) {
+            send(ws, { type: "result", reqId, ok: false, error: err?.message ?? String(err) });
+          }
+          return;
+        }
         if (msg?.type === "permission-answer") {
           const d = msg.decision;
           if (typeof msg.id !== "string" || (d !== "allow" && d !== "deny")) {
@@ -2141,6 +2211,24 @@ export async function startServer(opts: StartOptions = {}) {
           }
           return;
         }
+        if (msg?.type === "brightness") {
+          const id = typeof msg.id === "string" ? msg.id.trim() : "";
+          const level = clampBrightness(msg.level);
+          if (!id || level === null) {
+            return send(ws, { type: "result", reqId, ok: false, error: "invalid display id or brightness level" });
+          }
+          try {
+            await deps.setDisplayBrightness(id, level);
+            if (lastDisplays) {
+              lastDisplays = lastDisplays.map((d) => (d.id === id ? { ...d, brightness: level } : d));
+              broadcast({ type: "displays", displays: lastDisplays });
+            }
+            send(ws, { type: "result", reqId, ok: true });
+          } catch (err: any) {
+            send(ws, { type: "result", reqId, ok: false, error: err?.message ?? String(err) });
+          }
+          return;
+        }
         if (msg?.type === "hass-control") {
           // the target is ONLY the entity of that layout item; the phone cannot name another one
           rules.pressed();
@@ -2158,10 +2246,46 @@ export async function startServer(opts: StartOptions = {}) {
           }
           return;
         }
+        if (msg?.type === "brightness") {
+          const id = typeof msg.id === "string" ? msg.id.trim() : "";
+          const level = clampBrightness(msg.level);
+          if (!id || level === null) {
+            return send(ws, { type: "result", reqId, ok: false, error: "invalid display id or brightness level" });
+          }
+          try {
+            await deps.setDisplayBrightness(id, level);
+            if (lastDisplays) {
+              lastDisplays = lastDisplays.map((d) => (d.id === id ? { ...d, brightness: level } : d));
+              broadcast({ type: "displays", displays: lastDisplays });
+            }
+            send(ws, { type: "result", reqId, ok: true });
+          } catch (err: any) {
+            send(ws, { type: "result", reqId, ok: false, error: err?.message ?? String(err) });
+          }
+          return;
+        }
         if (msg?.type === "plugin-card-action") {
           rules.pressed();
           try {
             await pluginRuntime.cardAction(msg.tile, msg.action, msg.args, (steps) => execute({ type: "macro", steps }, 0, ws));
+            send(ws, { type: "result", reqId, ok: true });
+          } catch (err: any) {
+            send(ws, { type: "result", reqId, ok: false, error: err?.message ?? String(err) });
+          }
+          return;
+        }
+        if (msg?.type === "brightness") {
+          const id = typeof msg.id === "string" ? msg.id.trim() : "";
+          const level = clampBrightness(msg.level);
+          if (!id || level === null) {
+            return send(ws, { type: "result", reqId, ok: false, error: "invalid display id or brightness level" });
+          }
+          try {
+            await deps.setDisplayBrightness(id, level);
+            if (lastDisplays) {
+              lastDisplays = lastDisplays.map((d) => (d.id === id ? { ...d, brightness: level } : d));
+              broadcast({ type: "displays", displays: lastDisplays });
+            }
             send(ws, { type: "result", reqId, ok: true });
           } catch (err: any) {
             send(ws, { type: "result", reqId, ok: false, error: err?.message ?? String(err) });
@@ -2206,6 +2330,7 @@ export async function startServer(opts: StartOptions = {}) {
         syncOnAirNeed();
         syncFrontAppNeed();
         syncStatsNeed();
+        syncDisplaysNeed();
         syncAutoIdleNeed();
         syncAudioNeed();
         if (unusualClose(code)) {
@@ -2234,6 +2359,7 @@ export async function startServer(opts: StartOptions = {}) {
     onair,
     stop() {
       stopped = true;
+      syncDisplaysNeed();
       syncAutoIdleNeed();
       syncAudioNeed();
       void lastMedia.persist(true);

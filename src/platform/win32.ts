@@ -1,16 +1,17 @@
 import { gpuFromHelper } from "./win32/gpu";
 import { createHash } from "node:crypto";
 import { buildCommand, escapePowerShell, screenshotCommand } from "../actions";
+import { clampBrightness, cleanDisplays } from "../brightness";
 import { findScreenshotApp } from "../screenshot";
 import { homedir } from "node:os";
 import { runCapture } from "./exec";
 import { WinHelper } from "./win32/helper";
-import { idleSeconds as realIdle, realCredApi, sendInput, vkScan, type CredApi } from "./win32/ffi";
+import { idleSeconds as realIdle, readSystemPowerStatus, realCredApi, sendInput, vkScan, type CredApi } from "./win32/ffi";
 import { hotkeyEvents, mediaEvents, printScreenEvents, typeEvents, volumeKeyEvents, type KeyEvent, type VkScan } from "./win32/keys";
-import type { AppCatalog, AudioDevice, AudioTransport, Platform, SecretStore } from "./types";
+import type { AppCatalog, AudioDevice, AudioTransport, DisplayInfo, Platform, SecretStore } from "./types";
 import type { AppInfo } from "../icons";
 import type { MediaApp, RawMedia } from "../media";
-import type { NetCounters } from "../stats";
+import type { BatteryStats, NetCounters } from "../stats";
 import type { ProcessInfo } from "../processes";
 
 /** `Spotify.exe`, `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`, `Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic` -> a readable app name. */
@@ -82,6 +83,7 @@ export interface Win32Deps {
   scan?: VkScan;
   cred?: CredApi;
   idle?: () => number | null;
+  battery?: () => BatteryStats | undefined;
   run?: (argv: string[], env?: Record<string, string>) => Promise<string>;
   /** file check for installed screenshot apps (tests fake it) */
   exists?: (path: string) => boolean;
@@ -272,6 +274,20 @@ export function createWin32(d: Win32Deps = {}): Platform {
     async nowPlayingStatus() { return { ok: false, why: "macOS only" }; },
     async gpu() {
       try { return gpuFromHelper(await helper.call<any>("gpu.read", {}, 6000)); } catch { return undefined; }
+    },
+    async battery() {
+      try { return (d.battery ?? readSystemPowerStatus)(); } catch { return undefined; }
+    },
+    async listDisplays() {
+      try {
+        const rows = await helper.call<DisplayInfo[]>("displays.list", {}, 6000);
+        return cleanDisplays(rows);
+      } catch { return []; }
+    },
+    async setDisplayBrightness(id, level) {
+      const clamped = clampBrightness(level);
+      if (clamped === null) throw new Error("brightness level must be 0-100");
+      await helper.call("displays.set", { id, level: clamped }, 6000);
     },
     async topProcesses(sort, limit) {
       const { topProcessesFrom } = await import("../processes");

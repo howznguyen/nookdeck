@@ -72,10 +72,12 @@ const SAMPLE_STATS: Stats = {
   net: { rx: 2.4 * 1024 * 1024, tx: 245 * 1024 },
   volume: { level: 62, muted: false },
   gpu: { util: 46, memUsed: 3.4 * GB, memTotal: 8 * GB, temp: 61, name: 'Sample GPU' },
+  battery: { percent: 84, charging: true, plugged: true, minutesLeft: 42 },
   ncpu: 8,
   cores: [62, 48, 41, 35, 30, 22, 18, 12],
   mem: { cached: 3.1 * GB, swapUsed: 0.4 * GB, swapTotal: 2 * GB },
 }
+const SAMPLE_DISPLAYS = [{ id: 'builtin:1', name: 'Built-in Display', brightness: 72, kind: 'builtin' as const }]
 const SAMPLE_MEDIA: Media = {
   app: 'Spotify',
   title: 'Midnight Circuit',
@@ -272,7 +274,7 @@ const sampleSeries = (seed: number, base: number, amp: number) => {
   for (let i = 0; i < HIST_LEN; i++) out.push(Math.max(0, base + Math.sin(i / 5 + seed) * amp + Math.sin(i / 2.3 + seed * 2) * amp * 0.4))
   return out
 }
-const SAMPLE_HIST: Hist = { cpu: sampleSeries(1, 37, 15), mem: sampleSeries(2, 51, 4), rx: sampleSeries(3, 2.4e6, 1.4e6), tx: sampleSeries(5, 4e5, 2.5e5), load: sampleSeries(4, 1.2, 0.5), gpu: sampleSeries(6, 46, 20) }
+const SAMPLE_HIST: Hist = { cpu: sampleSeries(1, 37, 15), mem: sampleSeries(2, 51, 4), rx: sampleSeries(3, 2.4e6, 1.4e6), tx: sampleSeries(5, 4e5, 2.5e5), load: sampleSeries(4, 1.2, 0.5), gpu: sampleSeries(6, 46, 20), battery: sampleSeries(7, 84, 6) }
 
 /** Font size (px) that keeps `chars` characters inside `avail` px; no CSS clamp()/container queries on Safari 12. */
 const fit = (chars: number, avail: number, max: number, min: number) =>
@@ -521,6 +523,10 @@ function tileState(item: Item, props: { live?: LiveView | null; onair?: OnAirMsg
     const pct = w === 'cpu' ? stt.cpu : stt.memTotal ? (stt.memUsed / stt.memTotal) * 100 : 0
     return pct >= 90 ? 'error' : pct >= 75 ? 'warn' : 'ok'
   }
+  if (stt && w === 'battery' && stt.battery) {
+    if (!stt.battery.charging && stt.battery.percent <= 20) return 'error'
+    return stt.battery.charging ? 'ok' : undefined
+  }
   return undefined
 }
 
@@ -550,6 +556,8 @@ export function Tile(props: {
   audioDevices?: AudioDevice[]
   onAudioDevice?: (kind: 'output' | 'input', id: string) => Promise<unknown> | void
   onOpenAudio?: (opts?: AudioOptions) => void
+  displays?: { id: string; name: string; brightness: number; kind: 'builtin' | 'ddc' }[]
+  onBrightness?: (id: string, level: number) => Promise<unknown> | void
   sound?: { at: number; durMs?: number }
   /** On Air / mic / camera state of a button with such an action */
   live?: LiveView | null
@@ -720,6 +728,9 @@ export function Tile(props: {
           provider={core ? core.provider : item.provider}
           clock={item.clock}
           metric={item.metric}
+          brightness={item.brightness}
+          displays={props.displays}
+          onBrightness={props.onBrightness}
           quota={core ? core.quota : item.quota}
           sessions={item.sessions}
           entity={item.entity}
@@ -1067,7 +1078,7 @@ export function Deck(props: DeckProps) {
     const n = splitNp(q.get('np') || '')
     return { layout: null, selectedId: null, np: n.np, clean: n.clean || q.get('clean') === '1' }
   })
-  const st: ClientState = preview ? { status: 'online', layout: pv.layout, stats: DEMO.on ? demoStats(demoTick) : SAMPLE_STATS, media: pv.np === 'last' || pv.np === 'empty' ? null : pv.np === 'next' ? SAMPLE_MEDIA2 : SAMPLE_MEDIA, lastMedia: pv.np === 'last' ? Object.assign({}, SAMPLE_MEDIA, { playing: false, at: Date.now() - 12 * 60000 }) : null, ai: SAMPLE_AI, perms: pv.np === 'permission' ? [SAMPLE_PERM] : [], questions: pv.np === 'question' ? [SAMPLE_QUESTION] : pv.np === 'question-oc' ? [SAMPLE_QUESTION_OC] : [], notice: '', sounds: pv.np === 'sound' ? sampleSounds(pv.layout) : undefined, hass: sampleHass(pv.layout, pv.np === 'ha-off'), weather: sampleWeather(pv.layout), pushed: sampleValues(pv.layout), notes: SAMPLE_NOTES, goto: pv.np === 'goto' ? { id: 'g', pageId: ((pv.layout && pv.layout.pages[1]) || { id: '' }).id, countdown: 3, reason: 'Claude needs you', at: Date.now() } : null, modeOverride: null, audioDevices: SAMPLE_AUDIO_DEVICES } : live
+  const st: ClientState = preview ? { status: 'online', layout: pv.layout, stats: DEMO.on ? demoStats(demoTick) : SAMPLE_STATS, media: pv.np === 'last' || pv.np === 'empty' ? null : pv.np === 'next' ? SAMPLE_MEDIA2 : SAMPLE_MEDIA, lastMedia: pv.np === 'last' ? Object.assign({}, SAMPLE_MEDIA, { playing: false, at: Date.now() - 12 * 60000 }) : null, ai: SAMPLE_AI, perms: pv.np === 'permission' ? [SAMPLE_PERM] : [], questions: pv.np === 'question' ? [SAMPLE_QUESTION] : pv.np === 'question-oc' ? [SAMPLE_QUESTION_OC] : [], notice: '', sounds: pv.np === 'sound' ? sampleSounds(pv.layout) : undefined, hass: sampleHass(pv.layout, pv.np === 'ha-off'), weather: sampleWeather(pv.layout), pushed: sampleValues(pv.layout), notes: SAMPLE_NOTES, goto: pv.np === 'goto' ? { id: 'g', pageId: ((pv.layout && pv.layout.pages[1]) || { id: '' }).id, countdown: 3, reason: 'Claude needs you', at: Date.now() } : null, modeOverride: null, audioDevices: SAMPLE_AUDIO_DEVICES, displays: SAMPLE_DISPLAYS } : live
   const hass: HassState | undefined = st.hass
   // a real state update replaces the optimistic one
   useEffect(() => {
@@ -1117,7 +1128,7 @@ export function Deck(props: DeckProps) {
   pagesRef.current = pages
   const subPage = subPageId ? (allPages.find((p) => p.id === subPageId) || null) : null
   // last ~60 samples of each metric, kept client side for the sparklines
-  const histRef = useRef<Hist>({ cpu: [], mem: [], rx: [], tx: [], load: [], gpu: [] })
+  const histRef = useRef<Hist>({ cpu: [], mem: [], rx: [], tx: [], load: [], gpu: [], battery: [] })
   const lastStats = useRef<Stats | null>(null)
   if (!preview && st.stats && st.stats !== lastStats.current) {
     lastStats.current = st.stats
@@ -1128,6 +1139,7 @@ export function Deck(props: DeckProps) {
     }
     push(hs.cpu, st.stats.cpu)
     if (st.stats.gpu) push(hs.gpu || (hs.gpu = []), st.stats.gpu.util)
+    if (st.stats.battery) push(hs.battery || (hs.battery = []), st.stats.battery.percent)
     push(hs.mem, st.stats.memTotal ? (st.stats.memUsed / st.stats.memTotal) * 100 : 0)
     push(hs.rx, st.stats.net ? st.stats.net.rx : 0)
     push(hs.tx, st.stats.net ? st.stats.net.tx : 0)
@@ -1149,6 +1161,12 @@ export function Deck(props: DeckProps) {
   const onAudioDevice = (kind: 'output' | 'input', id: string) => {
     if (preview) return
     return client.setAudioDevice(kind, id).then((r) => {
+      if (!r.ok) showToast(r.error || t('Action failed'))
+    })
+  }
+  const onBrightness = (id: string, level: number) => {
+    if (preview) return
+    return client.brightness(id, level).then((r) => {
       if (!r.ok) showToast(r.error || t('Action failed'))
     })
   }
@@ -2349,6 +2367,8 @@ export function Deck(props: DeckProps) {
             onOpenAudio={(opts) => {
               if (!preview) setAudioSheet(opts || {})
             }}
+            displays={st.displays}
+            onBrightness={onBrightness}
             hassEnt={it.entity && hass ? hass.entities[it.entity.id] : undefined}
             hassForceOn={it.entity && opt[it.entity.id] ? opt[it.entity.id].on : undefined}
             hassConnected={hass ? hass.connected : true}

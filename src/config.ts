@@ -74,11 +74,17 @@ export type SoundMode = "overlap" | "restart" | "toggle";
 export const SOUND_ID_RE = /^snd:[a-f0-9]{16}$/;
 
 /** nowplaying = current track + transport + volume (agent sends {type:"media"}); network = rx/tx rates; audio = output & mic switcher. */
-export type WidgetKind = "clock" | "cpu" | "gpu" | "memory" | "uptime" | "load" | "network" | "nowplaying" | "quota" | "sessions" | "entity" | "weather" | "value" | "notifications" | "plugin" | "onair" | "audio";
+export type WidgetKind = "clock" | "cpu" | "gpu" | "memory" | "battery" | "brightness" | "uptime" | "load" | "network" | "nowplaying" | "quota" | "sessions" | "entity" | "weather" | "value" | "notifications" | "plugin" | "onair" | "audio";
 
 export type AudioShow = "both" | "output" | "input";
 export const AUDIO_SHOWS: AudioShow[] = ["both", "output", "input"];
 export interface AudioOptions { show?: AudioShow }
+
+export interface BrightnessOptions {
+  displayId?: string;
+  label?: string;
+  style?: "bar" | "dither";
+}
 
 /** AI coding tools Nookdeck reads quotas/sessions from. A "quota" widget shows one provider (item.provider). */
 export type AiProvider = "claude" | "codex" | "antigravity" | "opencode" | "grok";
@@ -104,7 +110,7 @@ export interface ItemStyle {
 
 export type Item =
   | ({ id: string; kind: "button"; label: string; icon?: string; color?: string; action?: Action } & Size & ItemStyle)
-  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; audio?: AudioOptions; plugin?: PluginRef; /** On Air tiles only: "Tap turns On Air on or off" ({type:"onair"}) */ action?: Action } & Size & ItemStyle);
+  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; brightness?: BrightnessOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; audio?: AudioOptions; plugin?: PluginRef; /** On Air tiles only: "Tap turns On Air on or off" ({type:"onair"}) */ action?: Action } & Size & ItemStyle);
 
 export type SessionsLayout = "auto" | "list";
 export const SESSIONS_LAYOUTS: SessionsLayout[] = ["auto", "list"];
@@ -133,18 +139,19 @@ export interface QuotaOptions {
 }
 
 /**
- * How a metric widget (cpu, memory, network, load) is drawn. Every chart comes from the Knowns UI chart family.
+ * How a metric widget (cpu, gpu, memory, battery, network, load) is drawn. Every chart comes from the Knowns UI chart family.
  * sparkline = line + end dot, area = filled sparkline, bars = column history, gauge = 0-100 arc,
- * ring = progress ring, bar = one horizontal meter, number = value only, donut = used/free split (memory).
+ * ring = progress ring, bar = one horizontal meter, dither = ordered-dither halftone bar, number = value only, donut = used/free split (memory).
  */
-export type MetricChart = "sparkline" | "area" | "bars" | "gauge" | "ring" | "bar" | "number" | "donut";
-export const METRIC_CHARTS: MetricChart[] = ["sparkline", "area", "bars", "gauge", "ring", "bar", "number", "donut"];
-export const METRIC_WIDGETS = ["cpu", "gpu", "memory", "network", "load"] as const;
+export type MetricChart = "sparkline" | "area" | "bars" | "gauge" | "ring" | "bar" | "dither" | "number" | "donut";
+export const METRIC_CHARTS: MetricChart[] = ["sparkline", "area", "bars", "gauge", "ring", "bar", "dither", "number", "donut"];
+export const METRIC_WIDGETS = ["cpu", "gpu", "memory", "battery", "network", "load"] as const;
 /** Charts that need a 0-100 scale are not offered for network/load (they have no fixed maximum). */
 export const METRIC_CHARTS_FOR: Record<(typeof METRIC_WIDGETS)[number], MetricChart[]> = {
-  cpu: ["sparkline", "area", "bars", "gauge", "ring", "bar", "number"],
-  gpu: ["sparkline", "area", "bars", "gauge", "ring", "bar", "number"],
-  memory: ["sparkline", "area", "bars", "gauge", "ring", "bar", "number", "donut"],
+  cpu: ["sparkline", "area", "bars", "gauge", "ring", "bar", "dither", "number"],
+  gpu: ["sparkline", "area", "bars", "gauge", "ring", "bar", "dither", "number"],
+  memory: ["sparkline", "area", "bars", "gauge", "ring", "bar", "dither", "number", "donut"],
+  battery: ["bar", "dither", "ring", "gauge", "number", "sparkline", "area"],
   network: ["sparkline", "area", "bars", "number"],
   load: ["sparkline", "area", "bars", "number"],
 };
@@ -426,7 +433,7 @@ const DEVICES_FILE = join(HOME, "devices.json");
 export const ACTION_TYPES = ["open", "hotkey", "type", "shell", "media", "volume", "page", "sound", "sound-stop", "lock", "screenshot", "hass", "macro", "plugin", "onair", "mic", "camera"] as const;
 /** The On Air tile's sizes (w x h). */
 export const ONAIR_SIZES = ["1x1", "2x1", "2x2"];
-export const WIDGET_KINDS: WidgetKind[] = ["clock", "cpu", "gpu", "memory", "uptime", "load", "network", "nowplaying", "quota", "sessions", "entity", "weather", "value", "notifications", "plugin", "onair", "audio"];
+export const WIDGET_KINDS: WidgetKind[] = ["clock", "cpu", "gpu", "memory", "battery", "brightness", "uptime", "load", "network", "nowplaying", "quota", "sessions", "entity", "weather", "value", "notifications", "plugin", "onair", "audio"];
 
 export function defaultLayout(): Layout {
   return {
@@ -1081,6 +1088,23 @@ function metricOptions(m: any, widget: string, where: string): MetricOptions | u
   return Object.keys(out).length ? out : undefined;
 }
 
+function brightnessOptions(b: any, where: string): BrightnessOptions | undefined {
+  if (b === undefined || b === null) return undefined;
+  if (typeof b !== "object" || Array.isArray(b)) throw new Error(`${where} must be an object`);
+  const out: BrightnessOptions = {};
+  if (b.displayId !== undefined && b.displayId !== null && b.displayId !== "") {
+    out.displayId = str(b.displayId, `${where}.displayId`).trim().slice(0, 128);
+  }
+  if (b.label !== undefined && b.label !== null && b.label !== "") {
+    out.label = str(b.label, `${where}.label`).trim().slice(0, 60);
+  }
+  if (b.style !== undefined && b.style !== null && b.style !== "") {
+    if (b.style !== "bar" && b.style !== "dither") throw new Error(`${where}.style must be "bar" or "dither"`);
+    out.style = b.style;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function bool(v: unknown, field: string): boolean {
   if (typeof v !== "boolean") throw new Error(`${field} must be true or false`);
   return v;
@@ -1270,6 +1294,7 @@ export function validateLayout(raw: any): Layout {
         if (it.widget === "quota" && !provider) throw new Error(`${w}: a quota widget needs a provider`);
         const clock = it.widget === "clock" ? clockOptions(it.clock, `${w}.clock`) : undefined;
         const metric = (METRIC_WIDGETS as readonly string[]).includes(it.widget) ? metricOptions(it.metric, it.widget, `${w}.metric`) : undefined;
+        const brightness = it.widget === "brightness" ? brightnessOptions(it.brightness, `${w}.brightness`) : undefined;
         const quota = it.widget === "quota" ? quotaOptions(it.quota, `${w}.quota`) : undefined;
         const sessions = it.widget === "sessions" ? sessionsOptions(it.sessions, `${w}.sessions`) : undefined;
         const weather = it.widget === "weather" ? weatherOptions(it.weather, `${w}.weather`) : undefined;
@@ -1318,7 +1343,7 @@ export function validateLayout(raw: any): Layout {
           action = validateAction(it.action, w);
           if (action.type !== "onair") throw new Error(`${w}.action: an On Air tile can only run an On Air action`);
         }
-        return { id: itemId, kind: "widget", widget: it.widget, color, ...(action ? { action } : {}), ...(plugin ? { plugin } : {}), ...(provider ? { provider } : {}), ...(clock ? { clock } : {}), ...(metric ? { metric } : {}), ...(quota ? { quota } : {}), ...(sessions ? { sessions } : {}), ...(entity ? { entity } : {}), ...(weather ? { weather } : {}), ...(push ? { push } : {}), ...(media ? { media } : {}), ...(audio ? { audio } : {}), ...size, ...itemStyle(it, w) };
+        return { id: itemId, kind: "widget", widget: it.widget, color, ...(action ? { action } : {}), ...(plugin ? { plugin } : {}), ...(provider ? { provider } : {}), ...(clock ? { clock } : {}), ...(metric ? { metric } : {}), ...(brightness ? { brightness } : {}), ...(quota ? { quota } : {}), ...(sessions ? { sessions } : {}), ...(entity ? { entity } : {}), ...(weather ? { weather } : {}), ...(push ? { push } : {}), ...(media ? { media } : {}), ...(audio ? { audio } : {}), ...size, ...itemStyle(it, w) };
       }
       if (it.kind === "button") {
         return {

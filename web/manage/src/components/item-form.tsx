@@ -36,7 +36,7 @@ import { useSounds } from "@/lib/sounds";
 import { FieldInput } from "@/components/plugins-panel";
 import { pluginSizes, useEnabledPlugins } from "@/lib/plugins";
 import type { PluginField, PluginInfo, PluginRef } from "@/types";
-import { ACTION_TYPES, AI_PROVIDERS, WIDGET_KINDS, METRIC_WIDGETS, type AudioOptions, type MetricWidget, type EntityOptions, type GeoPlace, type PushOptions, type WeatherOptions, type QuotaOptions, type SessionsLayout, type SessionsOptions, type MacApp, type Action, type ActionType, type AiProvider, type Item, type Page, type WidgetKind } from "@/types";
+import { ACTION_TYPES, AI_PROVIDERS, WIDGET_KINDS, METRIC_WIDGETS, type AudioOptions, type BrightnessOptions, type DisplayInfo, type MetricWidget, type EntityOptions, type GeoPlace, type PushOptions, type WeatherOptions, type QuotaOptions, type SessionsLayout, type SessionsOptions, type MacApp, type Action, type ActionType, type AiProvider, type Item, type Page, type WidgetKind } from "@/types";
 
 export function ItemForm({ item, page, pages, accent, screenshotDefault, onChange, onDuplicate, onDelete, onResize, onWidgetKind, onMoveToPage }: {
   item: Item;
@@ -118,6 +118,7 @@ export function ItemForm({ item, page, pages, accent, screenshotDefault, onChang
             {(METRIC_WIDGETS as readonly string[]).includes(item.widget) && (
               <MetricOptionsForm widget={item.widget as MetricWidget} value={item.metric} onChange={(metric) => set({ metric })} />
             )}
+            {item.widget === "brightness" && <BrightnessForm value={item.brightness} onChange={(brightness) => set({ brightness })} />}
             {item.widget === "weather" && <WeatherForm value={item.weather} onChange={(weather) => set({ weather })} />}
             {item.widget === "nowplaying" && <MediaOptionsForm value={item.media} onChange={(media) => set({ media })} />}
             {item.widget === "audio" && <AudioOptionsForm value={item.audio} onChange={(audio) => set({ audio })} />}
@@ -801,5 +802,56 @@ function PluginActionForm({ action: a, onChange }: { action: Extract<Action, { t
       <p className="text-xs text-muted-foreground">{plugin!.name} · {def.name}</p>
       <PluginSettings idBase="f-pla" pluginId={a.plugin} fields={def.settings} value={a.settings ?? {}} onChange={(settings) => onChange({ ...a, settings })} />
     </>
+  );
+}
+
+function BrightnessForm({ value, onChange }: { value: BrightnessOptions | undefined; onChange: (next: BrightnessOptions | undefined) => void }) {
+  useLanguage();
+  const [displays, setDisplays] = useState<DisplayInfo[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api.getDisplays().then((list) => { if (alive) setDisplays(list); }, () => { if (alive) setDisplays([]); });
+    return () => { alive = false; };
+  }, []);
+
+  const o = value ?? {};
+  const set = (patch: Partial<BrightnessOptions>) => {
+    const next: BrightnessOptions = { ...o, ...patch };
+    for (const k of Object.keys(next) as (keyof BrightnessOptions)[]) {
+      if (next[k] === undefined || next[k] === "") delete next[k];
+    }
+    onChange(Object.keys(next).length ? next : undefined);
+  };
+
+  const options = [
+    { value: "", label: t("Automatic (first controllable display)") },
+    ...(displays ?? []).map((d) => ({ value: d.id, label: `${d.name} (${d.brightness}%)` })),
+    ...(o.displayId && displays && !displays.some((d) => d.id === o.displayId) ? [{ value: o.displayId, label: o.displayId }] : []),
+  ];
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Field label={t("Display")} id="f-bright-display">
+        <Select id="f-bright-display" value={o.displayId ?? ""} onChange={(e) => set({ displayId: e.target.value || undefined })} options={options} />
+      </Field>
+      {displays && displays.length === 0 && (
+        <p className="-mt-1.5 text-xs text-muted-foreground">
+          {t("No controllable displays detected. Built-in laptop displays work natively; external monitors need m1ddc (macOS), ddcutil (Linux), or DDC/CI enabled on Windows.")}
+        </p>
+      )}
+      <Field label={t("Label")} id="f-bright-label" hint={t("Leave empty to use the display name.")}>
+        <Input id="f-bright-label" value={o.label ?? ""} placeholder={t("E.g. Studio Display")} onChange={(e) => set({ label: e.target.value || undefined })} />
+      </Field>
+      <Field label={t("Bar style")} id="f-bright-style">
+        <SegmentedControl
+          value={o.style ?? "bar"}
+          onValueChange={(v) => set({ style: v === "dither" ? "dither" : undefined })}
+          options={[
+            { value: "bar", label: t("Standard") },
+            { value: "dither", label: t("Dither") },
+          ]}
+        />
+      </Field>
+    </div>
   );
 }

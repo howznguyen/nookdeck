@@ -1,18 +1,20 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCommand } from "../actions";
+import { clampBrightness, cleanDisplays, parseM1ddcDisplays, parseM1ddcValue } from "../brightness";
 import { MEDIA_BUNDLES, macReadScript, macSeekScript, parseMacTrackOutput, resumeScript, MEDIA_APPS, type MediaApp, type RawMedia } from "../media";
 import { hotkeyPlan, typePlan, type MediaKey } from "./mac-keys";
 import { MAC_LAUNCH_TIMEOUT_MS, MAC_READ_TIMEOUT_MS, macNative } from "./mac-client";
 import { NowPlayingStream, extractAdapter, type AdapterFiles } from "./mac-remote";
 import { MRA_EMBED } from "./mra-embed.gen";
-import { parseNetstat } from "../stats";
+import { parseNetstat, parsePmsetBattery } from "../stats";
 import { parsePs, topProcessesFrom } from "../processes";
 import { parseAfinfo } from "../sounds";
 import { t } from "../i18n";
 import { runCapture } from "./exec";
-import type { AudioDevice, Platform, SecretStore } from "./types";
+import type { AudioDevice, DisplayInfo, Platform, SecretStore } from "./types";
 
 type Runner = (argv: string[], timeoutMs?: number) => Promise<string>;
 
@@ -151,6 +153,15 @@ async function runningApps(): Promise<Record<MediaApp, boolean>> {
   return { Music: !!r[MEDIA_BUNDLES.Music], Spotify: !!r[MEDIA_BUNDLES.Spotify] };
 }
 
+function findM1ddc(): string | null {
+  const fromPath = Bun.which("m1ddc");
+  if (fromPath) return fromPath;
+  for (const candidate of ["/opt/homebrew/bin/m1ddc", "/usr/local/bin/m1ddc"]) {
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
 export function createDarwin(): Platform {
   return {
     id: "darwin",
@@ -230,6 +241,48 @@ export function createDarwin(): Platform {
     },
     async gpu() {
       try { return (await mac().call("gpu", {}, MAC_READ_TIMEOUT_MS)) ?? undefined; } catch { return undefined; }
+    },
+    async battery() {
+      try { return parsePmsetBattery(await runCapture(["pmset", "-g", "batt"], 3000)); } catch { return undefined; }
+    },
+    async listDisplays() {
+      const out: DisplayInfo[] = [];
+      try {
+        const native = await mac().call<DisplayInfo[]>("displaysList", {}, MAC_READ_TIMEOUT_MS);
+        out.push(...cleanDisplays(native));
+      } catch { /* no native displays */ }
+      const m1ddc = findM1ddc();
+      if (m1ddc) {
+        try {
+          const list = parseM1ddcDisplays(await runCapture([m1ddc, "display", "list"], 4000));
+          for (const d of list) {
+            try {
+              const val = parseM1ddcValue(await runCapture([m1ddc, "display", String(d.index), "get", "luminance"], 3000));
+              if (val !== undefined) out.push({ id: d.id, name: d.name, brightness: val, kind: "ddc" });
+            } catch { /* display may not support DDC luminance */ }
+          }
+        } catch { /* m1ddc failed */ }
+      }
+      return cleanDisplays(out);
+    },
+    async setDisplayBrightness(id, level) {
+      const clamped = clampBrightness(level);
+      if (clamped === null) throw new Error("brightness level must be 0-100");
+      if (id.startsWith("builtin:")) {
+        const did = Number(id.slice("builtin:".length));
+        if (!Number.isInteger(did) || did <= 0) throw new Error("invalid display id");
+        await mac().call("displaySet", { displayId: did, level: clamped }, MAC_READ_TIMEOUT_MS);
+        return;
+      }
+      if (id.startsWith("m1ddc:")) {
+        const idx = Number(id.slice("m1ddc:".length));
+        if (!Number.isInteger(idx) || idx < 1) throw new Error("invalid display id");
+        const m1ddc = findM1ddc();
+        if (!m1ddc) throw new Error("m1ddc is not installed");
+        await runCapture([m1ddc, "display", String(idx), "set", "luminance", String(clamped)], 4000);
+        return;
+      }
+      throw new Error(`unknown display "${id}"`);
     },
     async topProcesses(sort, limit) {
       return topProcessesFrom(parsePs(await runCapture(["ps", "-Ao", "pid,pcpu,rss,comm"], 5000)), sort, limit);

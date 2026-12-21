@@ -1,7 +1,7 @@
 import type { Action } from "../config";
 import type { VolumeChange, VolumeState } from "../actions";
 import type { RawMedia, MediaApp } from "../media";
-import type { GpuStats, MemDetail, NetCounters } from "../stats";
+import type { BatteryStats, GpuStats, MemDetail, NetCounters } from "../stats";
 import type { ProcessInfo, ProcessSort } from "../processes";
 import type { AppInfo } from "../icons";
 
@@ -13,6 +13,14 @@ export interface AudioDevice {
   kind: "output" | "input";
   isDefault: boolean;
   transport?: AudioTransport;
+}
+
+/** Controllable display reported by listDisplays(). */
+export interface DisplayInfo {
+  id: string;
+  name: string;
+  brightness: number; // 0-100
+  kind: "builtin" | "ddc";
 }
 
 /** Keys and typing, OS actions: the operations that differ per OS. */
@@ -43,6 +51,12 @@ export interface Platform {
   memDetail?(): Promise<MemDetail | undefined>;
   /** GPU utilisation (and memory / temperature when known); undefined when the OS cannot tell. */
   gpu(): Promise<GpuStats | undefined>;
+  /** Laptop/computer battery state; undefined when no battery is present or unreadable. */
+  battery?(): Promise<BatteryStats | undefined>;
+  /** Controllable displays and their current brightness 0-100. */
+  listDisplays?(): Promise<DisplayInfo[]>;
+  /** Sets one display's brightness (integer 0-100). */
+  setDisplayBrightness?(id: string, level: number): Promise<void>;
   topProcesses(sort: ProcessSort, limit: number): Promise<ProcessInfo[]>;
   /** The name other devices reach this machine by (macOS LocalHostName); undefined = use os.hostname(). */
   lanName(): Promise<string | undefined>;

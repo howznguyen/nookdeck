@@ -223,7 +223,7 @@ export function niceCeil(v: number): number {
 export function chartDomain(kind: string, values: number[], ncpu?: number): [number, number] {
   let mx = 0
   for (let i = 0; i < values.length; i++) if (values[i] > mx) mx = values[i]
-  if (kind === 'cpu' || kind === 'gpu' || kind === 'memory') return [0, Math.min(100, Math.max(25, niceCeil(mx * 1.1)))]
+  if (kind === 'cpu' || kind === 'gpu' || kind === 'memory' || kind === 'battery') return [0, Math.min(100, Math.max(25, niceCeil(mx * 1.1)))]
   if (kind === 'network') return [0, niceCeil(Math.max(1024, mx * 1.15))]
   if (kind === 'load') return [0, niceCeil(Math.max(ncpu || 1, mx * 1.1))]
   return [0, niceCeil(Math.max(1, mx * 1.1))]

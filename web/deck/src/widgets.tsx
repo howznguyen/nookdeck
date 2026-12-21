@@ -1,11 +1,13 @@
 import { QuotaWidget, SessionsWidget } from './ai'
 import { t } from './i18n'
+import { Icon } from './icon'
 import { getPlatform } from './platform'
 import { formatTemp, tempUnit } from './temp'
 import type { AiWidgetProps } from './ai'
 import { Rings, SlotSpark } from './charts'
-import { Donut, MeterBar, windowSeries } from './metric-charts'
+import { DitherBar, Donut, MeterBar, windowSeries } from './metric-charts'
 import { NowPlayingTile } from './now-playing'
+import { BrightnessTile } from './brightness-tile'
 import { ClockWidget } from './clocks'
 import { PluginTile } from './plugin'
 import { clockWeatherOf, sampleWeatherSlot, type PluginSlot } from './plugin-logic'
@@ -13,11 +15,11 @@ import { EntityTile } from './entity'
 import { CameraTile } from './camera'
 import { NotificationsTile, ValueTile } from './automation'
 import { WeatherTile } from './weather-tile'
-import { StatTile } from './stats-tile'
+import { StatTile, batterySubLines } from './stats-tile'
 import { AudioTile } from './audio-tile'
 import { AnimatedNumber, BAND_COLOR, DeltaPill, Gauge, type Band } from './knowns'
 import { tint, chartColor } from './theme'
-import type { AiData, AudioDevice, AudioOptions, ClockOptions, MetricOptions, QuotaOptions, SessionsOptions, EntityOptions, WeatherOptions, PushOptions, WeatherData, PushedValue, Notice, HassEntity, IconAssets, Media, MediaArtwork, MediaArtworkFit, MediaCommand, Stats, WidgetKind } from './types'
+import type { AiData, AudioDevice, AudioOptions, BrightnessOptions, ClockOptions, DisplayInfo, MetricOptions, QuotaOptions, SessionsOptions, EntityOptions, WeatherOptions, PushOptions, WeatherData, PushedValue, Notice, HassEntity, IconAssets, Media, MediaArtwork, MediaArtworkFit, MediaCommand, Stats, WidgetKind } from './types'
 
 /** Live widgets: clock, cpu, memory, network, load, uptime, nowplaying. Sizes come from the tile (tw/th in px). */
 
@@ -28,6 +30,7 @@ export interface Hist {
   tx: number[]
   load: number[]
   gpu?: number[]
+  battery?: number[]
 }
 
 /** ~15 min of 2 s samples (the longest chart window); charts downsample to their slot count */
@@ -37,13 +40,15 @@ const GB = 1024 * 1024 * 1024
 
 /** A built-in metric's own colour: the theme's chart colours in order when it has them. */
 export function naturalColor(kind: string): string | undefined {
-  return chartColor(['cpu', 'gpu', 'memory', 'network', 'load', 'uptime'].indexOf(kind), DEFAULT_COLOR[kind])
+  return chartColor(['cpu', 'gpu', 'memory', 'battery', 'network', 'load', 'uptime'].indexOf(kind), DEFAULT_COLOR[kind])
 }
 /** One calm accent per metric (mid tones that read on the dark and the light tile); state colours stay for state. */
 export const DEFAULT_COLOR: { [k: string]: string } = {
   cpu: '#4fb3a6',
   gpu: '#8f86d9',
   memory: '#c98bb0',
+  battery: '#5ec287',
+  brightness: '#f5b841',
   network: '#c9a25e',
   load: '#6fae8c',
   uptime: '#7c9fd0',
@@ -55,6 +60,8 @@ const LABEL: { [k: string]: string } = {
   cpu: 'CPU',
   gpu: 'GPU',
   memory: 'RAM',
+  battery: 'Battery',
+  brightness: 'Brightness',
   network: 'Network',
   load: 'System load',
   uptime: 'Uptime',
@@ -102,6 +109,9 @@ export interface WidgetProps {
   provider?: string
   clock?: ClockOptions
   metric?: MetricOptions
+  brightness?: BrightnessOptions
+  displays?: DisplayInfo[]
+  onBrightness?: (id: string, level: number) => Promise<unknown> | void
   quota?: QuotaOptions
   sessions?: SessionsOptions
   entity?: EntityOptions
@@ -152,6 +162,7 @@ export function Widget(props: WidgetProps) {
   if (props.kind === 'notifications') return <NotificationsTile notes={props.notes || []} tw={props.tw} th={props.th} showLabel={props.showLabel} textColor={props.textColor} />
   if (props.kind === 'nowplaying') return <NowPlayingTile media={props.media} last={props.last} mediaApp={props.mediaApp} artwork={props.mediaArtwork} artworkFit={props.mediaArtworkFit} showSkip={props.mediaShowSkip} stats={props.stats} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} textColor={props.textColor} onMedia={props.onMedia} onVolume={props.onVolume} />
   if (props.kind === 'audio') return <AudioTile devices={props.audioDevices || []} opts={props.audio} stats={props.stats} tw={props.tw} th={props.th} cw={props.cw} ch={props.ch} scale={props.scale} showLabel={props.showLabel} color={props.color} textColor={props.textColor} preview={props.preview} onSelect={props.onAudioDevice || (() => {})} onOpenSheet={props.onOpenAudio || (() => {})} />
+  if (props.kind === 'brightness') return <BrightnessTile displays={props.displays} opts={props.brightness} tw={props.tw} th={props.th} scale={props.scale} showLabel={props.showLabel} color={props.color} textColor={props.textColor} preview={props.preview} onBrightness={props.onBrightness} />
   if (props.kind === 'quota') return <QuotaWidget {...(props as AiWidgetProps)} />
   if (props.kind === 'sessions') return <SessionsWidget {...(props as AiWidgetProps)} />
   return <Metric {...props} />
@@ -190,7 +201,10 @@ const BAND_TEXT: { [k: string]: string } = { good: 'Normal', watch: 'Elevated', 
 function Metric(props: WidgetProps) {
   const s = props.stats
   const kind = props.kind
-  const color = props.color || naturalColor(kind) || '#8b8b94'
+  const batt = kind === 'battery' && s && s.battery ? s.battery : null
+  const battCharging = !!(batt && batt.charging)
+  const battLow = !!(batt && !batt.charging && batt.percent <= 20)
+  const color = battLow ? BAND_COLOR.risk : props.color || naturalColor(kind) || '#8b8b94'
   const compact = props.tw < 120
   let num = 0
   let fmt: (n: number) => string = (n) => String(Math.round(n))
@@ -207,6 +221,13 @@ function Metric(props: WidgetProps) {
         data = props.hist.gpu || []
         const d = deltaOf(data)
         if (d !== null) delta = { v: d, unit: '%', dec: 0, tone: d >= 20 ? 'bad' : undefined }
+      }
+    } else if (kind === 'battery') {
+      if (s.battery) {
+        num = Math.round(s.battery.percent)
+        unit = '%'
+        sub = batterySubLines(s.battery).sub
+        data = props.hist.battery || []
       }
     } else if (kind === 'cpu') {
       num = Math.round(s.cpu)
@@ -255,14 +276,15 @@ function Metric(props: WidgetProps) {
   // ----- chart choice (item.metric): defaults cpu gauge on square-ish tiles, else sparkline -----
   const mo = props.metric || {}
   const noGpu = kind === 'gpu' && !(s && s.gpu)
-  const pctKind = kind === 'cpu' || kind === 'memory' || kind === 'gpu'
-  const pct = !s ? 0 : kind === 'gpu' ? (s.gpu ? s.gpu.util : 0) : kind === 'cpu' ? s.cpu : kind === 'memory' && s.memTotal ? (s.memUsed / s.memTotal) * 100 : 0
-  // the default look and the history charts are the stat tiles (stats-tile.tsx); gauge / ring / donut / bar stay below
-  const base = 'auto'
+  const noBatt = kind === 'battery' && !(s && s.battery)
+  const pctKind = kind === 'cpu' || kind === 'memory' || kind === 'gpu' || kind === 'battery'
+  const pct = !s ? 0 : kind === 'gpu' ? (s.gpu ? s.gpu.util : 0) : kind === 'battery' ? (s.battery ? s.battery.percent : 0) : kind === 'cpu' ? s.cpu : kind === 'memory' && s.memTotal ? (s.memUsed / s.memTotal) * 100 : 0
+  // the default look and the history charts are the stat tiles (stats-tile.tsx); gauge / ring / donut / bar / dither stay below
+  const base = kind === 'battery' ? 'bar' : 'auto'
   let chart: string = mo.chart || base
-  if (!pctKind && (chart === 'gauge' || chart === 'ring' || chart === 'bar' || chart === 'donut')) chart = base
-  if ((kind === 'cpu' || kind === 'gpu') && chart === 'donut') chart = 'ring'
-  if (noGpu) chart = 'number'
+  if (!pctKind && (chart === 'gauge' || chart === 'ring' || chart === 'bar' || chart === 'dither' || chart === 'donut')) chart = base
+  if ((kind === 'cpu' || kind === 'gpu' || kind === 'battery') && chart === 'donut') chart = 'ring'
+  if (noGpu || noBatt) chart = 'number'
   if (kind === 'uptime') chart = 'number'
   if (chart === 'auto' || chart === 'sparkline' || chart === 'area' || chart === 'bars' || chart === 'number' || !s) {
     return (
@@ -287,9 +309,9 @@ function Metric(props: WidgetProps) {
   const showDeltaOpt = mo.showDelta !== false
   const showSubOpt = mo.showSub !== false
   const winSec = mo.window || 120
-  const tc0 = props.textColor || undefined
+  const tc0 = battLow ? BAND_COLOR.risk : props.textColor || undefined
   const lh = props.showLabel ? 16 : 0
-  const band = cpuBand(pct)
+  const band: Band = kind === 'battery' ? (battLow ? 'risk' : pct <= 35 && !battCharging ? 'watch' : 'good') : cpuBand(pct)
   const labelEl = props.showLabel ? (
     <div class="pd-ml" data-part="tile-label" style={{ fontSize: '11px', color: props.textColor || color }}>
       {label}
@@ -298,6 +320,11 @@ function Metric(props: WidgetProps) {
   const deltaEl = (size: number) => (delta && showDeltaOpt ? <DeltaPill value={delta.v} unit={delta.unit} decimals={delta.dec} tone={delta.tone} size={size} /> : null)
   const bigNum = (size: number) => (
     <div class="pd-mv" data-part="tile-value" style={{ fontSize: size + 'px', color: tc0 }}>
+      {battCharging ? (
+        <span class="pd-batt-bolt" style={{ color: color }}>
+          <Icon name="bolt" size={Math.max(11, Math.round(size * 0.56))} />
+        </span>
+      ) : null}
       <AnimatedNumber value={num} format={fmt} />
       {unit ? <span class="pd-mu" style={{ fontSize: Math.max(9, Math.round(size * 0.42)) + 'px' }}>{' ' + unit}</span> : null}
     </div>
@@ -321,7 +348,7 @@ function Metric(props: WidgetProps) {
           <div class="pd-gstat">
             <span class="pd-gstat__m" style={{ color: BAND_COLOR[band] }}>
               <i style={{ background: BAND_COLOR[band] }} />
-              {t(BAND_TEXT[band])}
+              {kind === 'battery' ? sub : t(BAND_TEXT[band])}
             </span>
             {deltaEl(11)}
           </div>
@@ -380,12 +407,13 @@ function Metric(props: WidgetProps) {
     )
   }
 
-  // bar: one horizontal meter with a limit tick
-  if (chart === 'bar' && s) {
+  // bar / dither: one horizontal meter (standard rounded track or Bayer 4x4 ordered-dither halftone bar)
+  if ((chart === 'bar' || chart === 'dither') && s) {
     const bp = props.th < 100 ? 8 : pad
-    const thick = props.th >= 110 ? 10 : 6
-    const subOn = showSubOpt && !!sub && props.th >= 130
+    const thick = chart === 'dither' ? (props.th >= 110 ? 16 : 10) : props.th >= 110 ? 10 : 6
+    const subOn = showSubOpt && !!sub && props.th >= (kind === 'battery' ? 88 : 130)
     const vs = Math.max(14, Math.min(34 * props.scale, props.th - bp * 2 - lh - thick - 16 - (subOn ? 16 : 0), Math.floor(avail / 4)))
+    const limit = kind === 'battery' ? undefined : 85
     return (
       <div class="pd-metric" style={{ padding: bp + 'px' }}>
         {labelEl}
@@ -395,7 +423,11 @@ function Metric(props: WidgetProps) {
         </div>
         <div class="pd-mfill" />
         {subOn ? <div class="pd-msub" data-part="tile-sub">{sub}</div> : null}
-        <MeterBar value={pct} limit={85} color={color} thick={thick} />
+        {chart === 'dither' ? (
+          <DitherBar value={pct} limit={limit} color={color} thick={thick} warn={battLow} />
+        ) : (
+          <MeterBar value={pct} limit={limit} color={color} thick={thick} />
+        )}
       </div>
     )
   }

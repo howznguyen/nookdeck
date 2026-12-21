@@ -590,6 +590,7 @@ export const api = {
   deletePlugin: (id: string) => request<unknown>(`/api/plugins/${encodeURIComponent(id)}`, { method: "DELETE" }),
   getLayout: () => request<Layout>("/api/layout"),
   putLayout: (layout: Layout) => request<unknown>("/api/layout", json("PUT", layout)),
+  getDisplays: () => request<{ id: string; name: string; brightness: number; kind: "builtin" | "ddc" }[]>("/api/displays"),
   getDevices: () => request<DeviceInfo[]>("/api/devices"),
   /** Asks the deck on one device (or all, without deviceId) to reload. The reply may carry the number reached. */
   reloadDevices: (deviceId?: string) => request<unknown>("/api/devices/reload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(deviceId ? { deviceId } : {}) }),

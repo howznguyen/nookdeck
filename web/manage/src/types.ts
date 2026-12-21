@@ -131,13 +131,14 @@ export interface IconCatalog {
   brands?: Record<string, CatalogBrand>;
 }
 
-export type MetricChart = "sparkline" | "area" | "bars" | "gauge" | "ring" | "bar" | "number" | "donut";
-export const METRIC_WIDGETS = ["cpu", "gpu", "memory", "network", "load"] as const;
+export type MetricChart = "sparkline" | "area" | "bars" | "gauge" | "ring" | "bar" | "dither" | "number" | "donut";
+export const METRIC_WIDGETS = ["cpu", "gpu", "memory", "battery", "network", "load"] as const;
 export type MetricWidget = (typeof METRIC_WIDGETS)[number];
 export const METRIC_CHARTS_FOR: Record<MetricWidget, MetricChart[]> = {
-  cpu: ["sparkline", "area", "bars", "gauge", "ring", "bar", "number"],
-  gpu: ["sparkline", "area", "bars", "gauge", "ring", "bar", "number"],
-  memory: ["sparkline", "area", "bars", "gauge", "ring", "bar", "number", "donut"],
+  cpu: ["sparkline", "area", "bars", "gauge", "ring", "bar", "dither", "number"],
+  gpu: ["sparkline", "area", "bars", "gauge", "ring", "bar", "dither", "number"],
+  memory: ["sparkline", "area", "bars", "gauge", "ring", "bar", "dither", "number", "donut"],
+  battery: ["bar", "dither", "ring", "gauge", "number", "sparkline", "area"],
   network: ["sparkline", "area", "bars", "number"],
   load: ["sparkline", "area", "bars", "number"],
 };
@@ -161,8 +162,21 @@ export interface AudioOptions {
   show?: "both" | "output" | "input";
 }
 
-export type WidgetKind = "clock" | "cpu" | "gpu" | "memory" | "uptime" | "load" | "network" | "nowplaying" | "quota" | "sessions" | "entity" | "weather" | "value" | "notifications" | "plugin" | "onair" | "audio";
-export const WIDGET_KINDS: WidgetKind[] = ["clock", "cpu", "gpu", "memory", "uptime", "load", "network", "nowplaying", "quota", "sessions", "entity", "weather", "value", "notifications", "onair", "audio"];
+export interface BrightnessOptions {
+  displayId?: string;
+  label?: string;
+  style?: "bar" | "dither";
+}
+
+export interface DisplayInfo {
+  id: string;
+  name: string;
+  brightness: number;
+  kind: "builtin" | "ddc";
+}
+
+export type WidgetKind = "clock" | "cpu" | "gpu" | "memory" | "battery" | "brightness" | "uptime" | "load" | "network" | "nowplaying" | "quota" | "sessions" | "entity" | "weather" | "value" | "notifications" | "plugin" | "onair" | "audio";
+export const WIDGET_KINDS: WidgetKind[] = ["clock", "cpu", "gpu", "memory", "battery", "brightness", "uptime", "load", "network", "nowplaying", "quota", "sessions", "entity", "weather", "value", "notifications", "onair", "audio"];
 /** A plugin tile or button points at the plugin by id (see GET /api/plugins). */
 export interface PluginRef { id: string; widget: string; settings?: Record<string, unknown>; /** How the tile is drawn; omit for the manifest suggestion or the renderer default. */ view?: { style?: string } }
 
@@ -288,7 +302,7 @@ export interface ItemStyle {
 
 export type Item =
   | ({ id: string; kind: "button"; label: string; icon?: string; color?: string; action?: Action } & Size & ItemStyle)
-  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; audio?: AudioOptions; plugin?: PluginRef; action?: Action } & Size & ItemStyle);
+  | ({ id: string; kind: "widget"; widget: WidgetKind; color?: string; provider?: AiProvider; clock?: ClockOptions; metric?: MetricOptions; brightness?: BrightnessOptions; quota?: QuotaOptions; sessions?: SessionsOptions; entity?: EntityOptions; weather?: WeatherOptions; push?: PushOptions; media?: MediaOptions; audio?: AudioOptions; plugin?: PluginRef; action?: Action } & Size & ItemStyle);
 
 export type ThemeOrientation = "landscape" | "portrait" | "auto";
 

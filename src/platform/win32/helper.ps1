@@ -250,6 +250,73 @@ namespace PD {
       } finally { DeleteObject(h); }
     }
   }
+
+  // External monitor brightness via DDC/CI (dxva2.dll).
+  public static class Ddc {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct PHYSICAL_MONITOR {
+      public IntPtr hPhysicalMonitor;
+      [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+      public string szPhysicalMonitorDescription;
+    }
+    delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, IntPtr lprcMonitor, IntPtr dwData);
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
+    [DllImport("dxva2.dll", SetLastError = true)] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, out uint pdwNumberOfPhysicalMonitors);
+    [DllImport("dxva2.dll", SetLastError = true)] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr hMonitor, uint dwPhysicalMonitorArraySize, [Out] PHYSICAL_MONITOR[] pPhysicalMonitorArray);
+    [DllImport("dxva2.dll", SetLastError = true)] static extern bool DestroyPhysicalMonitors(uint dwPhysicalMonitorArraySize, PHYSICAL_MONITOR[] pPhysicalMonitorArray);
+    [DllImport("dxva2.dll", SetLastError = true)] static extern bool GetMonitorBrightness(IntPtr hMonitor, out uint pdwMinimumBrightness, out uint pdwCurrentBrightness, out uint pdwMaximumBrightness);
+    [DllImport("dxva2.dll", SetLastError = true)] static extern bool SetMonitorBrightness(IntPtr hMonitor, uint dwNewBrightness);
+
+    public static string[] List() {
+      var list = new List<string>();
+      int idx = 0;
+      EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate (IntPtr hMon, IntPtr hdc, IntPtr rect, IntPtr data) {
+        uint count = 0;
+        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMon, out count) || count == 0) return true;
+        var arr = new PHYSICAL_MONITOR[count];
+        if (!GetPhysicalMonitorsFromHMONITOR(hMon, count, arr)) return true;
+        try {
+          for (uint i = 0; i < count; i++) {
+            uint mn = 0, cur = 0, mx = 0;
+            if (GetMonitorBrightness(arr[i].hPhysicalMonitor, out mn, out cur, out mx) && mx > mn) {
+              int pct = (int)Math.Round(((double)(cur - mn) / (double)(mx - mn)) * 100.0);
+              string desc = string.IsNullOrWhiteSpace(arr[i].szPhysicalMonitorDescription) ? ("Monitor " + (idx + 1)) : arr[i].szPhysicalMonitorDescription.Trim();
+              list.Add(idx + "|" + pct + "|" + desc.Replace("|", " "));
+            }
+            idx++;
+          }
+        } finally { DestroyPhysicalMonitors(count, arr); }
+        return true;
+      }, IntPtr.Zero);
+      return list.ToArray();
+    }
+
+    public static bool Set(int targetIdx, int pct) {
+      int idx = 0;
+      bool done = false;
+      int clamped = Math.Max(0, Math.Min(100, pct));
+      EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate (IntPtr hMon, IntPtr hdc, IntPtr rect, IntPtr data) {
+        uint count = 0;
+        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(hMon, out count) || count == 0) return true;
+        var arr = new PHYSICAL_MONITOR[count];
+        if (!GetPhysicalMonitorsFromHMONITOR(hMon, count, arr)) return true;
+        try {
+          for (uint i = 0; i < count; i++) {
+            if (idx == targetIdx) {
+              uint mn = 0, cur = 0, mx = 0;
+              if (GetMonitorBrightness(arr[i].hPhysicalMonitor, out mn, out cur, out mx) && mx > mn) {
+                uint val = mn + (uint)Math.Round(((double)clamped / 100.0) * (double)(mx - mn));
+                done = SetMonitorBrightness(arr[i].hPhysicalMonitor, val);
+              }
+            }
+            idx++;
+          }
+        } finally { DestroyPhysicalMonitors(count, arr); }
+        return !done;
+      }, IntPtr.Zero);
+      return done;
+    }
+  }
 }
 "@ -ReferencedAssemblies System.Drawing
 
@@ -592,6 +659,46 @@ function Cmd-WindowOwners {
   , $o
 }
 
+function Cmd-DisplaysList {
+  $out = @()
+  try {
+    $wmi = @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorBrightness -ErrorAction Stop)
+    foreach ($m in $wmi) {
+      if ($null -eq $m.CurrentBrightness) { continue }
+      $id = 'wmi:' + [string]$m.InstanceName
+      $out += @{ id = $id; name = 'Built-in Display'; brightness = [int]$m.CurrentBrightness; kind = 'builtin' }
+    }
+  } catch { }
+  try {
+    foreach ($line in [PD.Ddc]::List()) {
+      $p = $line.Split('|', 3)
+      if ($p.Length -lt 3) { continue }
+      $out += @{ id = ('ddc:' + $p[0]); name = $p[2]; brightness = [int]$p[1]; kind = 'ddc' }
+    }
+  } catch { }
+  , $out
+}
+
+function Cmd-DisplaysSet($a) {
+  $id = [string]$a.id
+  $lvl = [Math]::Max(0, [Math]::Min(100, [int][Math]::Round([double]$a.level)))
+  if ($id.StartsWith('wmi:')) {
+    $inst = $id.Substring(4)
+    $methods = @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop)
+    $target = $methods | Where-Object { [string]$_.InstanceName -eq $inst } | Select-Object -First 1
+    if (-not $target) { $target = $methods | Select-Object -First 1 }
+    if (-not $target) { throw 'internal display not found' }
+    $null = Invoke-CimMethod -InputObject $target -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = [byte]$lvl }
+    return $true
+  }
+  if ($id.StartsWith('ddc:')) {
+    $idx = [int]$id.Substring(4)
+    if (-not [PD.Ddc]::Set($idx, $lvl)) { throw 'could not set DDC/CI monitor brightness' }
+    return $true
+  }
+  throw ('unknown display ' + $id)
+}
+
 function Handle($req) {
   switch ($req.cmd) {
     'ping' { return 'pong' }
@@ -601,6 +708,8 @@ function Handle($req) {
     'media.seek' { return Cmd-MediaSeek $req }
     'volume.get' { return Cmd-VolumeGet }
     'volume.set' { return Cmd-VolumeSet $req }
+    'displays.list' { return Cmd-DisplaysList }
+    'displays.set' { return Cmd-DisplaysSet $req }
     'apps.list' { return Cmd-AppsList }
     'apps.icon' { return Cmd-AppIcon $req }
     'apps.open' { return Cmd-AppOpen $req }

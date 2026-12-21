@@ -28,6 +28,145 @@ export function cleanGpu(raw: any): GpuStats | undefined {
   return out;
 }
 
+/** Battery figures; omitted from Stats when no battery is present or no battery widget is in use. */
+export interface BatteryStats {
+  percent: number; // 0-100
+  charging: boolean;
+  plugged: boolean;
+  minutesLeft?: number;
+}
+
+/** Pure: cleans whatever a platform returned into a BatteryStats, or undefined. */
+export function cleanBattery(raw: any): BatteryStats | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const pct = Number(raw.percent);
+  if (raw.percent === null || raw.percent === undefined || raw.percent === "" || !Number.isFinite(pct) || pct < 0 || pct > 100) return undefined;
+  const out: BatteryStats = {
+    percent: Math.round(pct),
+    charging: !!raw.charging,
+    plugged: !!(raw.plugged || raw.charging),
+  };
+  const mins = Number(raw.minutesLeft);
+  if (raw.minutesLeft !== null && raw.minutesLeft !== undefined && raw.minutesLeft !== "" && Number.isFinite(mins) && mins > 0 && mins < 100 * 60) {
+    out.minutesLeft = Math.round(mins);
+  }
+  return out;
+}
+
+/**
+ * Pure: parses macOS `pmset -g batt` output. Returns undefined on desktop Macs without a battery.
+ * Example:
+ *   Now drawing from 'Battery Power'
+ *    -InternalBattery-0 (id=1234567)	78%; discharging; 4:23 remaining present: true
+ */
+export function parsePmsetBattery(output: string): BatteryStats | undefined {
+  if (!output) return undefined;
+  const lines = output.split(/\r?\n/);
+  const battLine = lines.find((l) => /InternalBattery/i.test(l) && /\d+%/.test(l))
+    ?? lines.find((l) => /^\s*-\S/.test(l) && /\d+%/.test(l));
+  if (!battLine) return undefined;
+  const pctMatch = /(\d+)%/.exec(battLine);
+  if (!pctMatch) return undefined;
+  const percent = Number(pctMatch[1]);
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return undefined;
+  const lower = battLine.toLowerCase();
+  const acHeader = /drawing from\s+'AC Power'/i.test(output);
+  const discharging = /\bdischarging\b/.test(lower);
+  const notCharging = /\bnot charging\b/.test(lower);
+  const charging = !discharging && !notCharging && (/\bcharging\b/.test(lower) || /\bfinishing charge\b/.test(lower));
+  const charged = /\bcharged\b/.test(lower);
+  const plugged = acHeader || charging || charged || notCharging || /\bac attached\b/.test(lower);
+  let minutesLeft: number | undefined;
+  const timeMatch = /\b(\d+):(\d{2})\s+remaining\b/i.exec(battLine);
+  if (timeMatch && !charged) {
+    const mins = Number(timeMatch[1]) * 60 + Number(timeMatch[2]);
+    if (mins > 0) minutesLeft = mins;
+  }
+  return cleanBattery({ percent, charging, plugged, ...(minutesLeft !== undefined ? { minutesLeft } : {}) });
+}
+
+export interface LinuxBatteryFiles {
+  capacity?: string;
+  status?: string;
+  energyNow?: string;
+  energyFull?: string;
+  powerNow?: string;
+  chargeNow?: string;
+  chargeFull?: string;
+  currentNow?: string;
+  acOnline?: boolean;
+}
+
+/** Pure: parses Linux /sys/class/power_supply/BAT* files into BatteryStats, or undefined when capacity is missing/invalid. */
+export function parseLinuxBattery(files: LinuxBatteryFiles): BatteryStats | undefined {
+  const capText = (files.capacity ?? "").trim();
+  if (!capText || !/^\d+(\.\d+)?$/.test(capText)) return undefined;
+  const percent = Number(capText);
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return undefined;
+  const status = (files.status ?? "").trim().toLowerCase();
+  const charging = status === "charging";
+  const plugged = charging || status === "full" || status === "not charging" || !!files.acOnline;
+  const num = (s?: string) => {
+    const t = (s ?? "").trim();
+    if (!t || !/^-?\d+(\.\d+)?$/.test(t)) return undefined;
+    const n = Math.abs(Number(t));
+    return Number.isFinite(n) ? n : undefined;
+  };
+  let minutesLeft: number | undefined;
+  const eNow = num(files.energyNow);
+  const eFull = num(files.energyFull);
+  const pNow = num(files.powerNow);
+  const cNow = num(files.chargeNow);
+  const cFull = num(files.chargeFull);
+  const iNow = num(files.currentNow);
+  if (status === "discharging") {
+    if (eNow !== undefined && pNow && pNow > 0) minutesLeft = (eNow / pNow) * 60;
+    else if (cNow !== undefined && iNow && iNow > 0) minutesLeft = (cNow / iNow) * 60;
+  } else if (charging) {
+    if (eNow !== undefined && eFull !== undefined && eFull > eNow && pNow && pNow > 0) minutesLeft = ((eFull - eNow) / pNow) * 60;
+    else if (cNow !== undefined && cFull !== undefined && cFull > cNow && iNow && iNow > 0) minutesLeft = ((cFull - cNow) / iNow) * 60;
+  }
+  return cleanBattery({ percent, charging, plugged, ...(minutesLeft !== undefined && minutesLeft > 0 ? { minutesLeft } : {}) });
+}
+
+export interface WinPowerStatusFields {
+  acLineStatus: number;
+  batteryFlag: number;
+  batteryLifePercent: number;
+  batteryLifeTime?: number;
+}
+
+/**
+ * Pure: parses a Windows SYSTEM_POWER_STATUS (12-byte buffer or struct fields).
+ * Returns undefined on desktops without a battery (batteryLifePercent === 255 or batteryFlag & 128).
+ */
+export function parseWinPowerStatus(input: Uint8Array | WinPowerStatusFields): BatteryStats | undefined {
+  let acLineStatus: number;
+  let batteryFlag: number;
+  let batteryLifePercent: number;
+  let batteryLifeTime: number;
+  if (input instanceof Uint8Array) {
+    if (input.byteLength < 8) return undefined;
+    const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
+    acLineStatus = view.getUint8(0);
+    batteryFlag = view.getUint8(1);
+    batteryLifePercent = view.getUint8(2);
+    batteryLifeTime = view.getUint32(4, true);
+  } else {
+    acLineStatus = input.acLineStatus;
+    batteryFlag = input.batteryFlag;
+    batteryLifePercent = input.batteryLifePercent;
+    batteryLifeTime = input.batteryLifeTime ?? 0xffffffff;
+  }
+  if (batteryLifePercent === 255 || batteryLifePercent < 0 || batteryLifePercent > 100) return undefined;
+  if (batteryFlag !== 255 && (batteryFlag & 128) !== 0) return undefined; // 128 = no system battery
+  const charging = batteryFlag !== 255 && (batteryFlag & 8) !== 0; // 8 = charging
+  const plugged = acLineStatus === 1 || charging;
+  const hasTime = Number.isFinite(batteryLifeTime) && batteryLifeTime > 0 && batteryLifeTime < 0xffffffff;
+  const minutesLeft = hasTime ? Math.round(batteryLifeTime / 60) : undefined;
+  return cleanBattery({ percent: batteryLifePercent, charging, plugged, ...(minutesLeft && minutesLeft > 0 ? { minutesLeft } : {}) });
+}
+
 export interface Stats {
   cpu: number; // 0-100
   memUsed: number; // bytes
@@ -42,6 +181,8 @@ export interface Stats {
   volume: VolumeState | null; // output volume, null when unknown
   /** Omitted when unknown (unsupported GPU, no GPU, a failed read). */
   gpu?: GpuStats;
+  /** Omitted when no battery is present or no battery widget is on the layout. */
+  battery?: BatteryStats;
   /** Logical CPU count (load per core). */
   ncpu: number;
   /** Per-core busy percent (whole numbers), same order as os.cpus(); omitted when the core count changed between samples. */
@@ -185,12 +326,17 @@ async function readNet(): Promise<NetCounters | undefined> {
  * value and starts at most one refresh in the background, no more often than GPU_REFRESH_MS.
  */
 const GPU_REFRESH_MS = 2000;
+const BATTERY_REFRESH_MS = 15000;
 
 export interface StartStatsOptions {
   /** Only poll GPU stats when this returns true (avoids waking laptop dGPUs via nvidia-smi when no GPU tile is used). */
   gpu?: () => boolean;
   /** Override GPU reader (tests). */
   readGpu?: () => Promise<unknown>;
+  /** Only poll battery stats when this returns true (avoids pmset/sysfs work when no battery tile is used). */
+  battery?: () => boolean;
+  /** Override battery reader (tests). */
+  readBattery?: () => Promise<unknown>;
 }
 
 export function computerName(): string {
@@ -298,6 +444,29 @@ export function startStats(onTick: (s: Stats) => void, intervalMs = 2000, opts: 
     return gpuLast;
   };
 
+  const wantBattery = opts.battery ?? (() => false);
+  const fetchBattery = opts.readBattery ?? (() => (platform.battery ? platform.battery() : Promise.resolve(undefined)));
+  let battLast: BatteryStats | undefined;
+  let battAt = 0;
+  let battBusy = false;
+  const readBattery = (): BatteryStats | undefined => {
+    if (!wantBattery()) {
+      battLast = undefined;
+      battAt = 0;
+      return undefined;
+    }
+    const now = Date.now();
+    if (!battBusy && now - battAt >= BATTERY_REFRESH_MS) {
+      battBusy = true;
+      battAt = now;
+      Promise.resolve()
+        .then(() => fetchBattery())
+        .then((raw) => { if (!stopped && wantBattery()) battLast = cleanBattery(raw); }, () => { battLast = undefined; })
+        .finally(() => { battBusy = false; });
+    }
+    return battLast;
+  };
+
   const tick = async () => {
     if (stopped || busy) return;
     busy = true;
@@ -310,6 +479,7 @@ export function startStats(onTick: (s: Stats) => void, intervalMs = 2000, opts: 
       prevCores = curCores;
       const [used, netNow] = await Promise.all([memUsed(), readNet()]);
       const gpu = readGpu();
+      const battery = readBattery();
       const total = totalmem();
       const mem = cleanMemDetail(readMemDetail(), total - used);
       if (stopped) return;
@@ -323,7 +493,7 @@ export function startStats(onTick: (s: Stats) => void, intervalMs = 2000, opts: 
       let load: [number, number, number];
       if (kind === "estimate") { load = estimator.update((cpu / 100) * cpus().length, prevLoadAt ? (at - prevLoadAt) / 1000 : 0); prevLoadAt = at; }
       else { const [l1 = 0, l5 = 0, l15 = 0] = loadavg(); load = [l1, l5, l15]; }
-      onTick({ cpu, memUsed: used, memTotal: total, uptime: uptime(), load, loadKind: kind, time: at, host, net, volume: getVolumeCached(), ncpu: curCores.length || 1, ...(cores ? { cores } : {}), ...(mem ? { mem } : {}), ...(gpu ? { gpu } : {}) });
+      onTick({ cpu, memUsed: used, memTotal: total, uptime: uptime(), load, loadKind: kind, time: at, host, net, volume: getVolumeCached(), ncpu: curCores.length || 1, ...(cores ? { cores } : {}), ...(mem ? { mem } : {}), ...(gpu ? { gpu } : {}), ...(battery ? { battery } : {}) });
     } catch {
       // a failed sample must not kill the loop
     } finally {

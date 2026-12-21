@@ -599,3 +599,106 @@ export function toJpegBase64(b64: string, maxPx = 300, quality = 0.82): string |
     }
   });
 }
+
+// ---------- CoreGraphics + DisplayServices / CoreDisplay: built-in & Apple display brightness ----------
+let dispApi: {
+  cg: any;
+  ds: any | null;
+  cd: any | null;
+} | undefined;
+
+function displayApi() {
+  if (dispApi) return dispApi;
+  const cg = dlopen(FW("CoreGraphics"), {
+    CGGetActiveDisplayList: { args: [T.u32, T.ptr, T.ptr], returns: T.i32 },
+    CGDisplayIsBuiltin: { args: [T.u32], returns: T.bool },
+  }).symbols;
+  let ds: any = null;
+  try {
+    ds = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", {
+      DisplayServicesGetBrightness: { args: [T.u32, T.ptr], returns: T.i32 },
+      DisplayServicesSetBrightness: { args: [T.u32, T.f32], returns: T.i32 },
+      DisplayServicesCanChangeBrightness: { args: [T.u32], returns: T.bool },
+    }).symbols;
+  } catch { ds = null; }
+  let cd: any = null;
+  try {
+    cd = dlopen(FW("CoreDisplay"), {
+      CoreDisplay_Display_GetUserBrightness: { args: [T.u32], returns: T.f64 },
+      CoreDisplay_Display_SetUserBrightness: { args: [T.u32, T.f64], returns: T.void },
+    }).symbols;
+  } catch { cd = null; }
+  dispApi = { cg, ds, cd };
+  return dispApi;
+}
+
+/** Map of CGDirectDisplayID -> localized screen name from NSScreen.screens. */
+function screenNames(): Map<number, string> {
+  const out = new Map<number, string>();
+  try {
+    const o = rt();
+    const screens = o.p(o.cls("NSScreen"), o.sel("screens")) as bigint;
+    if (screens === 0n) return out;
+    const count = Number(o.u(screens, o.sel("count")));
+    const keyNum = nsString("NSScreenNumber");
+    for (let i = 0; i < count; i++) {
+      const scr = o.pp(screens, o.sel("objectAtIndex:"), BigInt(i)) as bigint;
+      if (scr === 0n) continue;
+      const desc = o.p(scr, o.sel("deviceDescription")) as bigint;
+      if (desc === 0n) continue;
+      const numObj = o.pp(desc, o.sel("objectForKey:"), keyNum) as bigint;
+      if (numObj === 0n) continue;
+      const dispId = Number(o.i64(numObj, o.sel("unsignedIntValue")));
+      const nameObj = o.p(scr, o.sel("localizedName")) as bigint;
+      const name = jsString(nameObj);
+      if (dispId && name) out.set(dispId, name);
+    }
+  } catch { /* fallback names */ }
+  return out;
+}
+
+/** Lists Apple / built-in displays whose brightness can be read natively via DisplayServices or CoreDisplay. */
+export function listBuiltinDisplays(): Array<{ id: string; name: string; brightness: number; kind: "builtin" }> {
+  return pooled(() => {
+    const api = displayApi();
+    const ids = new Uint32Array(16);
+    const count = new Uint32Array(1);
+    if (api.cg.CGGetActiveDisplayList(16, ptr(ids), ptr(count)) !== 0 || !count[0]) return [];
+    const names = screenNames();
+    const out: Array<{ id: string; name: string; brightness: number; kind: "builtin" }> = [];
+    const f = new Float32Array(1);
+    for (let i = 0; i < count[0]!; i++) {
+      const did = ids[i]!;
+      const isBuiltin = !!api.cg.CGDisplayIsBuiltin(did);
+      let level: number | null = null;
+      if (api.ds) {
+        const canChange = isBuiltin || !!api.ds.DisplayServicesCanChangeBrightness(did);
+        if (canChange && api.ds.DisplayServicesGetBrightness(did, ptr(f)) === 0 && Number.isFinite(f[0])) {
+          level = Math.max(0, Math.min(100, Math.round(f[0]! * 100)));
+        }
+      }
+      if (level === null && isBuiltin && api.cd) {
+        const v = Number(api.cd.CoreDisplay_Display_GetUserBrightness(did));
+        if (Number.isFinite(v) && v >= 0 && v <= 1.01) {
+          level = Math.max(0, Math.min(100, Math.round(v * 100)));
+        }
+      }
+      if (level === null) continue;
+      const fallback = isBuiltin ? "Built-in Display" : `Display ${i + 1}`;
+      out.push({ id: `builtin:${did}`, name: names.get(did) || fallback, brightness: level, kind: "builtin" });
+    }
+    return out;
+  });
+}
+
+/** Sets brightness (0-100) on a native Apple/built-in display by CGDirectDisplayID. */
+export function setBuiltinDisplayBrightness(displayId: number, level: number): void {
+  const api = displayApi();
+  const clamped = Math.max(0, Math.min(100, Math.round(level))) / 100;
+  if (api.ds && api.ds.DisplayServicesSetBrightness(displayId, clamped) === 0) return;
+  if (api.cd) {
+    api.cd.CoreDisplay_Display_SetUserBrightness(displayId, clamped);
+    return;
+  }
+  throw new Error("display brightness control is not available for this display");
+}

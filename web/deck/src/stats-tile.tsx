@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { t, getLang } from './i18n'
+import { Icon } from './icon'
 import { linePath, areaPath, type Point } from './charts'
 import { BarSpark, windowSeries } from './metric-charts'
 import { AnimatedNumber, BAND_COLOR, DeltaPill } from './knowns'
@@ -24,6 +25,7 @@ export interface StatHist {
   tx: number[]
   load: number[]
   gpu?: number[]
+  battery?: number[]
 }
 
 export interface StatTileProps {
@@ -257,6 +259,34 @@ const deltaOf = (a: number[]): number | null => {
 const cpuBand = (v: number) => (v < 60 ? 'good' : v < 85 ? 'watch' : 'risk')
 const BAND_TEXT: { [k: string]: string } = { good: 'Normal', watch: 'Elevated', risk: 'Overloaded' }
 
+/** Format battery minutes remaining ("2h 15m", "42m"). */
+export function fmtBattTime(mins: number): string {
+  const m = Math.max(1, Math.round(mins))
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  if (h > 0 && r > 0) return h + 'h ' + r + 'm'
+  if (h > 0) return h + 'h'
+  return r + 'm'
+}
+
+/** Battery sub-line candidates (longest first). */
+export function batterySubLines(b: NonNullable<Stats['battery']>): { sub: string; subs: string[] } {
+  if (b.charging) {
+    if (typeof b.minutesLeft === 'number' && b.minutesLeft > 0) {
+      return { sub: t('Charging · {0}', fmtBattTime(b.minutesLeft)), subs: [t('Charging')] }
+    }
+    return { sub: t('Charging'), subs: [] }
+  }
+  if (b.plugged) {
+    return { sub: b.percent >= 99 ? t('Full') : t('Plugged in'), subs: [] }
+  }
+  if (typeof b.minutesLeft === 'number' && b.minutesLeft > 0) {
+    const dur = fmtBattTime(b.minutesLeft)
+    return { sub: t('{0} left', dur), subs: [dur] }
+  }
+  return { sub: t('On battery'), subs: [] }
+}
+
 // ---------- the tile ----------
 
 interface Model {
@@ -304,6 +334,21 @@ function modelOf(kind: string, s: Stats | null, h: StatHist, size: string): Mode
     m.sub = s.gpu.name || ''
     const d = deltaOf(m.hist)
     if (d !== null) m.delta = { v: d, unit: '%', dec: 0, tone: d >= 20 && cpuBand(s.gpu.util) !== 'good' ? 'bad' : undefined }
+  } else if (kind === 'battery') {
+    if (!s.battery) {
+      m.dash = true
+      m.sub = t('No battery')
+      return m
+    }
+    m.value = s.battery.percent
+    m.unit = '%'
+    m.hist = h.battery || []
+    m.meter = s.battery.percent
+    const low = !s.battery.charging && s.battery.percent <= 20
+    m.band = low ? 'risk' : s.battery.charging ? 'good' : ''
+    const lines = batterySubLines(s.battery)
+    m.sub = lines.sub
+    m.subs = lines.subs
   } else if (kind === 'memory') {
     m.value = s.memUsed / GB
     m.fmt = (n) => (n >= 100 ? String(Math.round(n)) : n.toFixed(1))
@@ -385,8 +430,10 @@ export function StatTile(p: StatTileProps) {
     procs: !!m.procs,
   })
   const procs = useTop(m.procs || 'cpu', b.rows, p.preview)
+  const battCharging = kind === 'battery' && !!(s && s.battery && s.battery.charging)
+  const battLow = kind === 'battery' && !!(s && s.battery && !s.battery.charging && s.battery.percent <= 20)
   const muted = p.textColor || undefined
-  const color = p.color
+  const color = battLow ? BAND_COLOR.risk : p.color
   const accent2 = tint(color, 0.45) || color
 
   const labelEl = p.showLabel ? (
@@ -395,7 +442,12 @@ export function StatTile(p: StatTileProps) {
     </div>
   ) : null
   const numEl = (
-    <div class="pd-sys__value" data-part="tile-value" style={{ fontSize: b.valuePx + 'px', color: p.textColor || undefined }}>
+    <div class="pd-sys__value" data-part="tile-value" style={{ fontSize: b.valuePx + 'px', color: battLow ? BAND_COLOR.risk : p.textColor || undefined }}>
+      {battCharging ? (
+        <span class="pd-batt-bolt" style={{ color: color }}>
+          <Icon name="bolt" size={Math.max(11, Math.round(b.valuePx * 0.56))} />
+        </span>
+      ) : null}
       {m.dash ? '-' : <AnimatedNumber value={m.value} format={m.fmt} />}
       {m.unit && !m.dash ? <span class="pd-sys__unit" style={{ fontSize: Math.max(10, Math.round(b.valuePx * 0.42)) + 'px' }}>{' ' + m.unit}</span> : null}
     </div>

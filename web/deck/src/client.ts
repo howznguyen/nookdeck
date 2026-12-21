@@ -6,7 +6,7 @@ import { mergePlugins } from './plugin-logic'
 import type { PluginSlot } from './plugin-logic'
 import { parseOnAir, type OnAirMsg } from '../../shared/onair'
 import { localScreen } from './screen-logic'
-import type { AudioDevice, QuestionRequest, GotoReq, Notice, PushedValue, WeatherData, HassState, AiData, Layout, Media, MediaCommand, PermissionRequest, ProcInfo, Stats } from './types'
+import type { AudioDevice, DisplayInfo, QuestionRequest, GotoReq, Notice, PushedValue, WeatherData, HassState, AiData, Layout, Media, MediaCommand, PermissionRequest, ProcInfo, Stats } from './types'
 
 /** Connection to the Nookdeck agent: pairing (REST) + live deck (WebSocket). No UI code here. */
 
@@ -52,6 +52,8 @@ export interface ClientState {
   onair?: OnAirMsg
   /** Available audio output and input devices pushed by the agent ({type:'audio-devices', devices}) */
   audioDevices?: AudioDevice[]
+  /** Controllable displays pushed by the agent when a brightness widget is present */
+  displays?: DisplayInfo[]
 }
 
 export interface PressResult {
@@ -528,6 +530,9 @@ export class DeckClient {
         }
         break
       }
+      case 'displays':
+        this.set({ displays: Array.isArray(msg.displays) ? msg.displays : [] })
+        break
       case 'media': {
         const now = Date.now()
         if (msg.media) {
@@ -578,7 +583,7 @@ export class DeckClient {
     store.del(K_DEVICE)
     this.token = null
     this.teardown()
-    this.set({ status: 'pair', layout: null, stats: null, media: null, lastMedia: null, ai: null, perms: [], questions: [], notice, hass: undefined, weather: undefined, pushed: undefined, plugins: undefined, notes: undefined, goto: null, modeOverride: null, pcIdle: false, audioDevices: undefined })
+    this.set({ status: 'pair', layout: null, stats: null, media: null, lastMedia: null, ai: null, perms: [], questions: [], notice, hass: undefined, weather: undefined, pushed: undefined, plugins: undefined, notes: undefined, goto: null, modeOverride: null, pcIdle: false, audioDevices: undefined, displays: undefined })
   }
 
   private failPending(error: string) {
@@ -663,6 +668,9 @@ export class DeckClient {
   }
   setAudioDevice(kind: 'output' | 'input', id: string): Promise<PressResult> {
     return this.request({ type: 'audio-device', kind: kind, id: id })
+  }
+  brightness(id: string, level: number): Promise<PressResult> {
+    return this.request({ type: 'brightness', id: id, level: Math.round(level) })
   }
 
   /** Exchange the PIN for a token. Rejects with a readable message. */

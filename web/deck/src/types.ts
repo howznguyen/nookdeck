@@ -20,7 +20,7 @@ export type Action =
   | MicAction
   | CameraAction
 
-export type WidgetKind = 'clock' | 'cpu' | 'gpu' | 'memory' | 'uptime' | 'load' | 'network' | 'nowplaying' | 'quota' | 'sessions' | 'entity' | 'weather' | 'value' | 'notifications' | 'plugin' | 'onair' | 'audio'
+export type WidgetKind = 'clock' | 'cpu' | 'gpu' | 'memory' | 'battery' | 'brightness' | 'uptime' | 'load' | 'network' | 'nowplaying' | 'quota' | 'sessions' | 'entity' | 'weather' | 'value' | 'notifications' | 'plugin' | 'onair' | 'audio'
 
 export type AudioTransport = 'builtin' | 'bluetooth' | 'usb' | 'hdmi' | 'virtual' | 'other'
 export interface AudioDevice {
@@ -32,6 +32,19 @@ export interface AudioDevice {
 }
 export interface AudioOptions {
   show?: 'both' | 'output' | 'input'
+}
+
+export interface BrightnessOptions {
+  displayId?: string
+  label?: string
+  style?: 'bar' | 'dither'
+}
+
+export interface DisplayInfo {
+  id: string
+  name: string
+  brightness: number
+  kind: 'builtin' | 'ddc'
 }
 
 export type ClockStyle = 'digital' | 'flip' | 'analog' | 'minimal' | 'word' | 'world' | 'weather' | 'lunar' | 'bloc' | 'segment' | 'ring' | 'stack' | 'ticks' | 'dither'
@@ -62,7 +75,7 @@ export interface SessionsOptions {
   showSubagents?: boolean
 }
 
-export type MetricChart = 'sparkline' | 'area' | 'bars' | 'gauge' | 'ring' | 'bar' | 'number' | 'donut'
+export type MetricChart = 'sparkline' | 'area' | 'bars' | 'gauge' | 'ring' | 'bar' | 'dither' | 'number' | 'donut'
 export interface MetricOptions {
   chart?: MetricChart
   window?: 60 | 300 | 900
@@ -209,6 +222,7 @@ export type Item = {
   provider?: AiProvider
   clock?: ClockOptions
   metric?: MetricOptions
+  brightness?: BrightnessOptions
   quota?: QuotaOptions
   sessions?: SessionsOptions
   entity?: EntityOptions
@@ -386,6 +400,8 @@ export interface Stats {
   volume?: { level: number; muted: boolean } | null
   /** graphics card; absent = unknown (Linux, read failed) */
   gpu?: { util: number; memUsed?: number; memTotal?: number; temp?: number; name?: string }
+  /** laptop/computer battery; absent = no battery or no battery widget */
+  battery?: { percent: number; charging: boolean; plugged: boolean; minutesLeft?: number }
   /** logical CPU count (older agents: absent) */
   ncpu?: number
   /** per-core busy percent, same order as the OS lists the cores */

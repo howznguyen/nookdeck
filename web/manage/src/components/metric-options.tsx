@@ -7,7 +7,7 @@ import { t, useLanguage } from "@/lib/i18n";
 import { METRIC_CHARTS_FOR, type MetricChart, type MetricOptions, type MetricWidget } from "@/types";
 
 const NAME: Record<MetricChart, string> = {
-  sparkline: "Line", area: "Area", bars: "Columns", gauge: "Gauge", ring: "Ring", bar: "Bar", number: "Number", donut: "Donut",
+  sparkline: "Line", area: "Area", bars: "Columns", gauge: "Gauge", ring: "Ring", bar: "Bar", dither: "Dither bar", number: "Number", donut: "Donut",
 };
 
 const WINDOWS: { value: 60 | 300 | 900; label: string }[] = [
@@ -36,6 +36,16 @@ function Thumb({ chart }: { chart: MetricChart | "auto" }) {
       return svg(<><circle cx="23" cy="13" r="9" strokeWidth="3" opacity=".25" /><path d="M23 4 A9 9 0 1 1 14.5 16" strokeWidth="3" /></>);
     case "bar":
       return svg(<><rect x="4" y="10" width="38" height="6" rx="3" fill="currentColor" fillOpacity=".25" stroke="none" /><rect x="4" y="10" width="24" height="6" rx="3" fill="currentColor" stroke="none" /></>);
+    case "dither":
+      return svg(<>
+        <rect x="4" y="9" width="38" height="8" rx="2" fill="currentColor" fillOpacity=".15" stroke="none" />
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((c) =>
+          [0, 1, 2].map((r) => {
+            const on = c < 7 || (c < 9 && (c + r) % 2 === 0);
+            return <rect key={`${c}-${r}`} x={5 + c * 3} y={10 + r * 2.2} width="2" height="1.8" fill="currentColor" stroke="none" opacity={on ? 0.92 : 0.25} />;
+          })
+        )}
+      </>);
     case "number":
       return <span className="grid h-7 place-items-center font-mono text-[14px] font-semibold leading-none">37%</span>;
     case "donut":

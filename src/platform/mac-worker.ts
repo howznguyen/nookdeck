@@ -18,6 +18,8 @@ const handlers: Record<string, (a: any) => any> = {
   volumeGet: () => N.readVolume(),
   volumeSet: (a) => N.setVolume(Number(a.level)),
   gpu: () => N.readGpu(),
+  displaysList: () => N.listBuiltinDisplays(),
+  displaySet: (a) => N.setBuiltinDisplayBrightness(Number(a.displayId), Number(a.level)),
   jpeg: (a) => N.toJpegBase64(String(a.b64), Number(a.max) || 300),
   mute: (a) => N.setMuted(!!a.muted),
   volumeStep: (a) => N.volumeStep(a.command),

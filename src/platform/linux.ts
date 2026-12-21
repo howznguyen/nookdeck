@@ -1,14 +1,15 @@
 import { hostname, homedir } from "node:os";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { buildCommand, buildVolumeCommand, parsePactlVolume } from "../actions";
+import { clampBrightness, cleanDisplays, parseDdcutilDetect, parseDdcutilVcp, parseLinuxBacklight, scaleBacklightValue } from "../brightness";
 import { parsePlayerctl, type RawMedia } from "../media";
 
 const US = "\u001f"; // not imported from ../media: that module imports this one, and a const read during the cycle is still in its TDZ
-import { parseProcNetDev } from "../stats";
+import { parseLinuxBattery, parseProcNetDev } from "../stats";
 import { parsePs, topProcessesFrom } from "../processes";
 import { t } from "../i18n";
 import { runCapture, runCode } from "./exec";
-import type { Platform, SecretStore } from "./types";
+import type { DisplayInfo, Platform, SecretStore } from "./types";
 import { linuxInputBackend, linuxSession, ydotoolGeneration } from "./linux-input";
 import type { LinuxInputTool } from "./linux-keys";
 import { createLinuxApps } from "./linux-apps";
@@ -95,6 +96,8 @@ export interface LinuxDeps {
   run?: Run;
   code?: Code;
   readText?: (path: string) => Promise<string>;
+  writeText?: (path: string, content: string) => Promise<void>;
+  readDir?: (path: string) => Promise<string[]>;
   home?: string;
   host?: () => string;
   /** /proc access for the camera check (tests). */
@@ -112,8 +115,10 @@ export function createLinux(
   const run: Run = deps.run ?? ((argv, ms, stdin) => runCapture(argv, ms, stdin));
   const code: Code = deps.code ?? ((argv, ms) => runCode(argv, ms));
   const readText = deps.readText ?? ((p: string) => Bun.file(p).text());
+  const writeText = deps.writeText ?? ((p: string, content: string) => writeFile(p, content, "utf8"));
+  const readDir = deps.readDir ?? ((p: string) => readdir(p));
   const home = deps.home ?? homedir();
-  const readDrmGpu = createLinuxDrmGpuReader({ fs: deps.drmFs ?? { readdir: (p) => readdir(p), readText } });
+  const readDrmGpu = createLinuxDrmGpuReader({ fs: deps.drmFs ?? { readdir: (p) => readDir(p), readText } });
 
   let line: Promise<"1" | "0.1"> | undefined;
   // `ydotool help` exits 1 on 0.1.x and prints to stderr: runCode keeps both
@@ -175,6 +180,85 @@ export function createLinux(
         } catch {}
       }
       return readDrmGpu();
+    },
+    async battery() {
+      try {
+        const entries = (await readDir("/sys/class/power_supply")).sort();
+        const bat = entries.find((e) => /^BAT\d*/i.test(e));
+        if (!bat) return undefined;
+        const opt = (p: string) => readText(p).catch(() => undefined);
+        const base = `/sys/class/power_supply/${bat}`;
+        const acEntries = entries.filter((e) => /^(AC|ADP|ACAD)/i.test(e));
+        const acChecks = await Promise.all(acEntries.map((e) => opt(`/sys/class/power_supply/${e}/online`)));
+        const acOnline = acChecks.some((v) => v?.trim() === "1");
+        const [capacity, status, energyNow, energyFull, powerNow, chargeNow, chargeFull, currentNow] = await Promise.all([
+          opt(`${base}/capacity`),
+          opt(`${base}/status`),
+          opt(`${base}/energy_now`),
+          opt(`${base}/energy_full`),
+          opt(`${base}/power_now`),
+          opt(`${base}/charge_now`),
+          opt(`${base}/charge_full`),
+          opt(`${base}/current_now`),
+        ]);
+        return parseLinuxBattery({ capacity, status, energyNow, energyFull, powerNow, chargeNow, chargeFull, currentNow, acOnline });
+      } catch { return undefined; }
+    },
+    async listDisplays() {
+      const out: DisplayInfo[] = [];
+      try {
+        const entries = (await readDir("/sys/class/backlight")).sort();
+        for (const name of entries) {
+          const base = `/sys/class/backlight/${name}`;
+          try {
+            const [cur, max] = await Promise.all([readText(`${base}/brightness`), readText(`${base}/max_brightness`)]);
+            const d = parseLinuxBacklight(name, cur, max);
+            if (d) out.push(d);
+          } catch { /* skip unreadable backlight */ }
+        }
+      } catch { /* no sysfs backlight */ }
+      if (which("ddcutil")) {
+        try {
+          const detected = parseDdcutilDetect(await run(["ddcutil", "detect"], 5000));
+          for (const d of detected) {
+            try {
+              const v = parseDdcutilVcp(await run(["ddcutil", "--display", String(d.displayNum), "getvcp", "10"], 4000));
+              if (v !== undefined) out.push({ id: d.id, name: d.name, brightness: v, kind: "ddc" });
+            } catch { /* display may not support VCP 10 */ }
+          }
+        } catch { /* ddcutil failed */ }
+      }
+      return cleanDisplays(out);
+    },
+    async setDisplayBrightness(id, level) {
+      const clamped = clampBrightness(level);
+      if (clamped === null) throw new Error("brightness level must be 0-100");
+      if (id.startsWith("backlight:")) {
+        const name = id.slice("backlight:".length);
+        if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new Error("invalid backlight id");
+        const base = `/sys/class/backlight/${name}`;
+        const max = Number((await readText(`${base}/max_brightness`)).trim());
+        if (!Number.isFinite(max) || max <= 0) throw new Error("cannot read backlight max_brightness");
+        const scaled = scaleBacklightValue(clamped, max);
+        try {
+          await writeText(`${base}/brightness`, `${scaled}\n`);
+          return;
+        } catch (err) {
+          if (which("brightnessctl")) {
+            await run(["brightnessctl", "-d", name, "set", `${clamped}%`], 3000);
+            return;
+          }
+          throw err;
+        }
+      }
+      if (id.startsWith("ddc:")) {
+        const num = Number(id.slice("ddc:".length));
+        if (!Number.isInteger(num) || num < 1) throw new Error("invalid display id");
+        if (!which("ddcutil")) throw new Error("ddcutil is not installed");
+        await run(["ddcutil", "--display", String(num), "setvcp", "10", String(clamped)], 5000);
+        return;
+      }
+      throw new Error(`unknown display "${id}"`);
     },
     async topProcesses(sort, limit) {
       return topProcessesFrom(parsePs(await runCapture(["ps", "-Ao", "pid,pcpu,rss,comm"], 5000)), sort, limit);

@@ -1,3 +1,5 @@
+import { useRef } from 'preact/hooks'
+import { BAYER } from './dither-logic'
 import { PAL } from './theme'
 const f = (n: number) => Math.round(n * 100) / 100
 
@@ -86,13 +88,69 @@ export function Donut(props: { size: number; used: number; color: string; center
 }
 
 /** One horizontal meter with a limit tick (usage-meter.tsx look: round track, fill, hairline at the limit). */
-export function MeterBar(props: { value: number; limit: number; color: string; thick: number }) {
+export function MeterBar(props: { value: number; limit?: number; color: string; thick: number }) {
   const v = Math.min(100, Math.max(0, props.value))
-  const over = v >= props.limit
+  const over = typeof props.limit === 'number' && v >= props.limit
   return (
     <div class="pd-mt" data-part="gauge" style={{ height: props.thick + 'px', borderRadius: props.thick + 'px' }} aria-hidden="true">
       <div class="pd-mt__fill" style={{ width: v + '%', background: over ? PAL.error : props.color, borderRadius: props.thick + 'px' }} />
-      <i class="pd-mt__tick" style={{ left: props.limit + '%', top: '-2px', bottom: '-2px' }} />
+      {typeof props.limit === 'number' ? <i class="pd-mt__tick" style={{ left: props.limit + '%', top: '-2px', bottom: '-2px' }} /> : null}
+    </div>
+  )
+}
+
+let ditherSeq = 0
+
+/** Builds SVG <rect> dots for one 4x4 Bayer tile at density `threshold` (0..16), cell size `cell` px. */
+function bayerPatternRects(threshold: number, cell: number, fill: string, opacity: number) {
+  const rects: any[] = []
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (BAYER[r][c] < threshold) {
+        rects.push(<rect key={r + '-' + c} x={c * cell} y={r * cell} width={cell} height={cell} fill={fill} fill-opacity={opacity} />)
+      }
+    }
+  }
+  return rects
+}
+
+/**
+ * Safari-12-safe Bayer 4x4 ordered-dither halftone horizontal meter bar (inspired by Knowns UI dither-bar-chart).
+ * Track uses a sparse Bayer dot field; fill uses a dense halftone plate with a stippled dithered leading edge.
+ */
+export function DitherBar(props: { value: number; color: string; thick: number; limit?: number; warn?: boolean }) {
+  const idRef = useRef(0)
+  if (!idRef.current) idRef.current = ++ditherSeq
+  const v = Math.min(100, Math.max(0, props.value))
+  const over = props.warn || (typeof props.limit === 'number' && v >= props.limit)
+  const fill = over ? PAL.error : props.color
+  const h = Math.max(8, Math.round(props.thick))
+  const cell = h >= 18 ? 3 : 2
+  const tile = cell * 4
+  const pidTrack = 'pd-db-t-' + idRef.current
+  const pidFill = 'pd-db-f-' + idRef.current
+  const pidEdge = 'pd-db-e-' + idRef.current
+  const edgeW = v > 3 && v < 99 ? Math.min(v, 7) : 0
+  const bodyW = Math.max(0, v - edgeW)
+  return (
+    <div class="pd-dbar" data-part="gauge" style={{ height: h + 'px', borderRadius: Math.min(6, Math.round(h * 0.35)) + 'px' }} aria-hidden="true">
+      <svg width="100%" height={h} preserveAspectRatio="none" class="pd-dbar__svg">
+        <defs>
+          <pattern id={pidTrack} width={tile} height={tile} patternUnits="userSpaceOnUse">
+            {bayerPatternRects(3, cell, 'currentColor', 0.24)}
+          </pattern>
+          <pattern id={pidFill} width={tile} height={tile} patternUnits="userSpaceOnUse">
+            {bayerPatternRects(13, cell, fill, 0.94)}
+          </pattern>
+          <pattern id={pidEdge} width={tile} height={tile} patternUnits="userSpaceOnUse">
+            {bayerPatternRects(7, cell, fill, 0.85)}
+          </pattern>
+        </defs>
+        <rect x="0" y="0" width="100%" height={h} fill={'url(#' + pidTrack + ')'} />
+        {bodyW > 0 ? <rect x="0" y="0" width={f(bodyW) + '%'} height={h} fill={'url(#' + pidFill + ')'} /> : null}
+        {edgeW > 0 ? <rect x={f(bodyW) + '%'} y="0" width={f(edgeW) + '%'} height={h} fill={'url(#' + pidEdge + ')'} /> : null}
+      </svg>
+      {typeof props.limit === 'number' ? <i class="pd-mt__tick" style={{ left: props.limit + '%', top: '-2px', bottom: '-2px' }} /> : null}
     </div>
   )
 }

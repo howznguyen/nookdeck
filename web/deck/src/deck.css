@@ -5206,12 +5206,52 @@
   padding: 4px 2px;
 }
 .pd-aud__rows {
+/* ---------- Bayer 4x4 ordered-dither bar (metric-charts.tsx) & Battery bolt ---------- */
+.pd-dbar {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: rgba(128, 128, 136, 0.14);
+  color: var(--pd-muted);
+  -webkit-flex: none;
+  flex: none;
+}
+.pd-dbar__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pd-batt-bolt {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 3px;
+  line-height: 1;
+}
+
+/* ---------- Display brightness tile (brightness-tile.tsx). Safari 12 safe: no flex gap, no clamp() ---------- */
+.pd-br {
+  position: relative;
   display: -webkit-flex;
   display: flex;
   -webkit-flex-direction: column;
   flex-direction: column;
 }
 .pd-root .pd-aud__row {
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-align: left;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pd-br--empty {
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+.pd-br__head {
   display: -webkit-flex;
   display: flex;
   -webkit-align-items: center;
@@ -5285,6 +5325,74 @@
   padding-bottom: 14px;
 }
 .pd-audsheet__head {
+  min-width: 0;
+  -webkit-flex: none;
+  flex: none;
+}
+.pd-br__ic {
+  display: inline-block;
+  -webkit-flex: none;
+  flex: none;
+  margin-right: 5px;
+  line-height: 1;
+}
+.pd-br__name {
+  -webkit-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pd-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pd-br__pct {
+  -webkit-flex: none;
+  flex: none;
+  margin-left: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--pd-text);
+}
+.pd-br__big {
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--pd-text);
+  margin: auto 0;
+}
+.pd-br__u {
+  font-size: 0.45em;
+  font-weight: 500;
+  color: var(--pd-muted);
+  margin-left: 2px;
+}
+.pd-br__msg {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pd-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-br__hint {
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--pd-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.pd-br__ctrl {
   display: -webkit-flex;
   display: flex;
   -webkit-align-items: center;
@@ -5384,6 +5492,11 @@
   opacity: 0.65;
 }
 .pd-audsheet__ic {
+  margin-top: 6px;
+  touch-action: none;
+  -ms-touch-action: none;
+}
+.pd-br__btn {
   display: -webkit-flex;
   display: flex;
   -webkit-align-items: center;
@@ -5440,4 +5553,68 @@
 .pd-lite .pd-audsheet__row:active {
   -webkit-transform: none;
   transform: none;
+  -webkit-flex: none;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--pd-border-strong, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+  background: rgba(128, 128, 136, 0.14);
+  color: var(--pd-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pd-br__btn:active {
+  background: rgba(128, 128, 136, 0.28);
+}
+.pd-br__sl {
+  position: relative;
+  -webkit-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-width: 24px;
+  height: 28px;
+  margin: 0 8px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  -ms-touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pd-br--mini .pd-br__sl {
+  margin: 0;
+  height: 22px;
+}
+.pd-br__track {
+  position: relative;
+  width: 100%;
+  background: rgba(128, 128, 136, 0.24);
+  overflow: hidden;
+}
+.pd-br__fill {
+  height: 100%;
+}
+.pd-br__thumb {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: var(--pd-bg, #111);
+  border: 2px solid var(--pd-accent, #f5b841);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.pd-br--mini .pd-br__thumb {
+  width: 11px;
+  height: 11px;
+  margin-top: -5.5px;
+  margin-left: -5.5px;
 }
