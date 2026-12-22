@@ -188,7 +188,7 @@ jobs:
   # builds, tests and signs every CLI asset, then hands them to the app jobs and to `publish` as an artifact
   release:
     needs: [test-windows, test-linux]
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -346,7 +346,7 @@ jobs:
   # Nookdeck.dmg (spec desktop-apps A3), built by scripts/build-macos-app.ts and signed with the same release identity as the CLI
   mac-app:
     needs: release
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
