@@ -9,12 +9,14 @@
 // The app is a controller (A1): it bundles the agent program per architecture in Contents/Resources/agent/ and installs it on
 // first run. Both the agent programs and the app are signed with the release identity (scripts/sign-macos.ts: ci, local or ad hoc);
 // the agent keeps the identifier dev.nookdeck.agent so Accessibility grants survive updates, the app is dev.nookdeck.app.
+// With a Developer ID identity the app and the dmg are also notarized and stapled when the credentials are there (scripts/notarize-macos.ts).
 // Prerequisites (CI runs them before this): bun scripts/ensure-icons.ts, bun run build:web, bun scripts/build-mediaremote.ts, bun run gen-assets.
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { arch as hostArch } from "node:os";
-import { signMacos } from "./sign-macos";
+import { notarize } from "./notarize-macos";
+import { signDmg, signMacos } from "./sign-macos";
 
 export const APP_ID = "dev.nookdeck.app";
 export const DMGBUILD = "dmgbuild==2.0.0";
@@ -143,6 +145,7 @@ export function build(o: Options): { app: string; dmg?: string } {
   // the programs inside are already signed (identifier dev.nookdeck.agent); now the bundle, with the app's own identifier
   signMacos(app, process.env, APP_ID);
   run(["codesign", "--verify", "--strict", "--deep", app]);
+  notarize([app]); // before the dmg is made: the stapled ticket travels inside it, so the installed app opens offline too
   rmSync(work, { recursive: true, force: true });
   if (!o.dmg) { console.log(`built ${at(app)}`); return finish({ app: at(app) }); }
 
@@ -161,6 +164,8 @@ export function build(o: Options): { app: string; dmg?: string } {
       rmSync(dmg, { force: true });
     }
   }
+  if (signDmg(dmg)) notarize([dmg]);
+  // last: signing and stapling both change the file
   writeFileSync(`${dmg}.sha256`, `${sha256(dmg)}  Nookdeck.dmg\n`);
   console.log(`built ${at(app)}\nbuilt ${at(dmg)} (${Math.round(statSync(dmg).size / 1e6)} MB)`);
   return finish({ app: at(app), dmg: at(dmg) });
