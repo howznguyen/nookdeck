@@ -3,7 +3,7 @@ import CryptoKit
 import NookdeckCore
 
 /// Installs a newer Nookdeck.app in place: download the dmg, check its SHA-256 and that it is signed by the same
-/// certificate as the running app, copy it out, then hand over to a small script that swaps the bundle after we quit.
+/// certificate as the running app or by Nookdeck's Apple Developer ID (UpdateSignature), copy it out, then hand over to a small script that swaps the bundle after we quit.
 enum SelfUpdater {
     enum Failure: Error {
         case notReplaceable(String)
@@ -56,12 +56,13 @@ enum SelfUpdater {
         _ = await runProcess(URL(fileURLWithPath: "/usr/bin/hdiutil"), ["detach", "-quiet", "-force", mnt.path])
         guard copy.code == 0 else { throw Failure.step("ditto: \(copy.output)") }
 
-        // 3. same signer as us, and the version the release says
+        // 3. same signer as us (or Nookdeck's Developer ID, see UpdateSignature), and the version the release says
         let codesign = URL(fileURLWithPath: "/usr/bin/codesign")
         let mine = await runProcess(codesign, ["-d", "-r-", bundlePath])
-        guard let req = mine.output.split(separator: "\n").first(where: { $0.hasPrefix("designated => ") })?.dropFirst("designated => ".count),
-              !req.contains("cdhash") else { throw Failure.verify("this copy of Nookdeck is not release signed") } // ad hoc: pinned to one build
-        let check = await runProcess(codesign, ["--verify", "--deep", "--strict", "-R", "=\(req)", staged.path])
+        guard case .success(let req) = UpdateSignature.requirement(runningCodesignOutput: mine.output) else {
+            throw Failure.verify("this copy of Nookdeck is not release signed") // ad hoc: pinned to one build
+        }
+        let check = await runProcess(codesign, UpdateSignature.verifyArguments(requirement: req, app: staged.path))
         guard check.code == 0 else { throw Failure.verify("signature") }
         let v = NSDictionary(contentsOf: staged.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String
         guard v == r.version else { throw Failure.verify("version \(v ?? "?")") }
