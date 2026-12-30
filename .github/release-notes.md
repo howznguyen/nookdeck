@@ -1,3 +1,11 @@
+## Nookdeck 0.8.1
+
+Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
+
+### Important
+
+- **Please install this update: it prepares Nookdeck for Apple-signed releases.** The next releases of the macOS app will be signed with Apple Developer ID and notarized by Apple, instead of Nookdeck's own certificate. 0.8.1 is the first version whose **Install and restart** accepts those releases, so you can keep updating from inside the app. Versions 0.8.0 and older will refuse them, and you would then have to download a later release by hand from the releases page. The updater still accepts only Nookdeck itself: the same app identifier, signed either by Nookdeck's current certificate or by Nookdeck's Apple Developer ID team, with every file intact.
+
 ## Nookdeck 0.8.0
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
