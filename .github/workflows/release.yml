@@ -240,7 +240,7 @@ jobs:
           done
           bun build src/index.ts --compile --target=bun-windows-x64 --outfile dist/nookdeck-windows-x64.exe
 
-      # a stable self-signed identity: the designated requirement is the same for every release, so Accessibility grants survive updates.
+      # MACOS_SIGN_P12 holds the release identity (a Developer ID Application certificate, or a self-signed one): the designated requirement is the same for every release, so Accessibility grants survive updates.
       # The secrets exist only for this step; a release never ships ad hoc (scripts/sign-macos.ts fails when the mode is not "ci").
       - name: Sign the macOS binaries
         env:
@@ -249,6 +249,15 @@ jobs:
           NOOKDECK_REQUIRE_CI_SIGNING: "1"
         run: |
           for arch in arm64 x64; do bun scripts/sign-macos.ts "dist/nookdeck-darwin-$arch"; done
+
+      # skipped (with a warning) without the APPLE_* secrets or with a self-signed identity. A bare program cannot carry a stapled
+      # ticket: macOS looks it up online the first time a downloaded copy is opened.
+      - name: Notarize the macOS binaries
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bun scripts/notarize-macos.ts dist/nookdeck-darwin-arm64 dist/nookdeck-darwin-x64
 
       - name: Old-name copies, gzip copies and SHA256SUMS
         run: |
@@ -374,8 +383,11 @@ jobs:
           bun scripts/build-mediaremote.ts
           bun run gen-assets
 
-      - name: Build, sign and pack Nookdeck.dmg
+      - name: Build, sign, notarize and pack Nookdeck.dmg
         env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
           MACOS_SIGN_P12_PASSWORD: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
           NOOKDECK_REQUIRE_CI_SIGNING: "1"
