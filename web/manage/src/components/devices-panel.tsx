@@ -11,7 +11,8 @@ import { ApiError, api } from "@/api";
 import { QrCode } from "@/components/qr";
 import { AndroidCard } from "@/components/android-card";
 import { getLanguage, localeTag, t, useLanguage } from "@/lib/i18n";
-import type { DeviceInfo, PairAddress, PairAddressKind, Pairing } from "@/types";
+import type { DeviceInfo, Layout, PairAddress, PairAddressKind, Pairing } from "@/types";
+import { deviceGrid, dropDeviceGrids } from "@shared/device-grid";
 
 const ADDRESS_KEY = "nookdeck.pairAddress";
 
@@ -36,14 +37,16 @@ function when(iso?: string | number): string {
   return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString(getLanguage() === "en" ? undefined : localeTag());
 }
 
-export function DevicesPanel() {
+interface GridProps { layout: Layout; update: (fn: (l: Layout) => Layout) => void }
+
+export function DevicesPanel({ layout, update }: GridProps) {
   return (
     <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
         <PairingCard />
         <AndroidCard />
       </div>
-      <DeviceList />
+      <DeviceList layout={layout} update={update} />
     </div>
   );
 }
@@ -159,6 +162,21 @@ function PairingCard() {
   );
 }
 
+/** The screens with their own grid on this device (set in the editor), with a way back to the screens' grids. */
+function OwnGrids({ deviceId, layout, update }: GridProps & { deviceId: string }) {
+  const screens = layout.pages.flatMap((p) => {
+    const g = deviceGrid(p, deviceId);
+    return g ? [`${p.name || p.id} (${g.columns} × ${g.rows})`] : [];
+  });
+  if (!screens.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+      <span>{t("Own grid: {screens}", { screens: screens.join(", ") })}</span>
+      <Button size="xs" variant="quiet" className="underline underline-offset-2" onClick={() => update((l) => dropDeviceGrids(l, [deviceId]))}>{t("Use the screens' grid")}</Button>
+    </div>
+  );
+}
+
 /** "http://192.168.1.10:7420/?pin=123456" -> "192.168.1.10:7420"; "" when it is not a link. */
 export function typedAddress(link: string): string {
   try {
@@ -168,7 +186,7 @@ export function typedAddress(link: string): string {
   }
 }
 
-function DeviceList() {
+function DeviceList({ layout, update }: GridProps) {
   useLanguage();
   const [devices, setDevices] = useState<DeviceInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -257,6 +275,7 @@ function DeviceList() {
                     {t("Paired: {when}", { when: when(d.createdAt) })} · {t("Last seen: {when}", { when: d.online ? t("now") : when(d.lastSeen) })}
                   </div>
                   {d.expiresAt !== undefined && <div className="text-xs text-muted-foreground">{t("Expires if unused: {when}", { when: when(d.expiresAt) })}</div>}
+                  <OwnGrids deviceId={d.id} layout={layout} update={update} />
                 </div>
                 <Button size="sm" variant="secondary" loading={reloading === d.id} disabled={!d.online} onClick={() => void reload(d)}>{t("Reload")}</Button>
                 <Button size="sm" variant="destructive" onClick={() => void revoke(d)}>{armed === d.id ? t("Confirm?") : t("Revoke")}</Button>

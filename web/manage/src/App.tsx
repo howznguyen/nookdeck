@@ -417,7 +417,7 @@ export default function App() {
           {tab.startsWith("plugin/") && !BUILTIN_PLUGINS.some((p) => `plugin/${p.id}` === tab) && <div className="max-w-3xl"><PluginsPanel key={tab} update={update} only={tab.slice(7)} /></div>}
           {tab === "permissions" && <PermissionsPanel {...doctor} />}
           {tab === "json" && <JsonPanel key={jsonKey} layout={layout} onChange={(l) => update(() => l)} onError={setJsonError} />}
-          {tab === "devices" && <DevicesPanel />}
+          {tab === "devices" && <DevicesPanel layout={layout} update={update} />}
           {tab === "about" && <div className="flex flex-col gap-4"><AboutCard about={about} /><ReportCard /></div>}
         </main>
       )}

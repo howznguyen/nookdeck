@@ -14,6 +14,8 @@ import { PhonePreview, type DropGhost, type Orientation, type PreviewController 
 import { PalettePanel } from "@/components/palette-panel";
 import { SegmentedControl } from "@/components/ui/knowns/segmented-control";
 import { pagePlace } from "@shared/reflow";
+import { deviceFit, deviceGrid, setDeviceGrid, type GridSize } from "@shared/device-grid";
+import type { OnlinePhone } from "@/lib/screen-size";
 import type { PaletteEntry } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 import { t, useLanguage } from "@/lib/i18n";
@@ -43,8 +45,15 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
   const [leftTab, setLeftTab] = useState<"palette" | "items">("palette");
   const controller = useRef<PreviewController | null>(null);
   const [drag, setDrag] = useState<{ override: Layout | null; ghost: DropGhost | null } | null>(null);
-  const latest = useRef({ layout, pageIdx });
-  latest.current = { layout, pageIdx };
+  const [device, setDevice] = useState<OnlinePhone | null>(null);
+  // on a device whose grid rearranges the tiles, cells in the preview are not the screen's cells: positions are not edited there
+  const rearranged = (p: Page) => {
+    const fit = deviceFit(p, device?.id);
+    return fit.moved + fit.hidden > 0;
+  };
+  const rearrangedNote = () => t("Tiles are rearranged to fit {name}. To move or resize them, preview another screen size.", { name: device?.name ?? "" });
+  const latest = useRef({ layout, pageIdx, rearranged, rearrangedNote });
+  latest.current = { layout, pageIdx, rearranged, rearrangedNote };
   const draft = useRef<{ key: string; item: Item } | null>(null);
 
   useEffect(() => {
@@ -118,7 +127,7 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
 
   const onDragMove = useCallback((entry: PaletteEntry, cx: number, cy: number) => {
     const pl = plan(entry, cx, cy);
-    if (!pl) return setDrag(null);
+    if (!pl || latest.current.rearranged(pl.p)) return setDrag(null);
     const ghost: DropGhost = { x: pl.x, y: pl.y, w: pl.w, h: pl.h, bad: !pl.res.ok };
     if (!pl.res.ok) return setDrag({ override: null, ghost });
     const { layout: l, pageIdx: pi } = latest.current;
@@ -132,6 +141,7 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
     const pl = cancelled ? null : plan(entry, cx, cy);
     draft.current = null;
     if (!pl) return;
+    if (latest.current.rearranged(pl.p)) return setToast(latest.current.rearrangedNote());
     if (!pl.res.ok) return setToast(pl.res.reason === "full" ? t("The page is full, cannot drop here. Delete some tiles or increase the grid size.") : t("This item does not fit there."));
     const items = pl.res.items;
     update((l) => ({ ...l, pages: l.pages.map((p, i) => (i === pl.pi ? { ...p, items } : p)) }));
@@ -158,7 +168,14 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
     }
   };
 
+  const setOwnGrid = (grid: GridSize | null) => patchPage((p) => setDeviceGrid(p, device!.id, grid));
+
   const applyRecommendedGrid = (columns: number, rows: number) => {
+    if (device) {
+      setOwnGrid({ columns, rows });
+      setNote(t("Applied {cols} × {rows} grid on {name}", { cols: columns, rows, name: device.name }));
+      return;
+    }
     const direct = resizeGrid(page, columns, rows);
     if (direct.ok) {
       patchPage(() => direct.page);
@@ -218,6 +235,7 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
           orientation={orientation}
           onOrientation={onOrientation}
           onApplyGrid={applyRecommendedGrid}
+          onDevice={setDevice}
           onEditGrid={() => { setItemId(null); setCell(null); window.setTimeout(() => { const el = document.getElementById("p-cols"); el?.scrollIntoView({ block: "center" }); el?.focus(); }, 80); }}
           onSelect={(pageId, id, c) => {
             switchPage(pageId);
@@ -225,12 +243,15 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
               setItemId(id);
               setCell(null);
             } else if (c) {
+              const p = layout.pages.find((x) => x.id === pageId);
+              if (p && rearranged(p)) return setToast(rearrangedNote());
               setItemId(null);
               setCell(c);
             }
           }}
-          onMove={(pageId, id, x, y) => apply(pageId, (p) => moveTile(p, id, x, y))}
+          onMove={(pageId, id, x, y) => apply(pageId, (p) => (rearranged(p) ? { ok: false, error: rearrangedNote() } : moveTile(p, id, x, y)))}
           onResize={(pageId, id, w, h, x, y) => apply(pageId, (p) => {
+            if (rearranged(p)) return { ok: false, error: rearrangedNote() };
             // A plugin tile snaps to the nearest size its plugin lists; when the left/top edge was dragged, the far edge stays put.
             const [nw, nh] = snapSize(plugins, p.items.find((i) => i.id === id), w, h);
             return resizeTile(p, id, nw, nh, x === undefined ? undefined : x + (w - nw), y === undefined ? undefined : y + (h - nh));
@@ -293,7 +314,7 @@ export function ScreensPanel({ layout, pageIdx, itemId, setPageIdx, setItemId, u
         ) : cell ? (
           <EmptyCell cell={cell} onAdd={(kind, w) => add(kind, cell, w)} />
         ) : (
-          <PageSettings page={page} pages={layout.pages} patchPage={patchPage} />
+          <PageSettings page={page} pages={layout.pages} patchPage={patchPage} device={device} />
         )}
       </Card>
     </div>
@@ -587,7 +608,7 @@ function GridStepper({ id, label, value, min, max, onChange }: { id: string; lab
   );
 }
 
-function PageSettings({ page, pages, patchPage }: { page: Page; pages: Page[]; patchPage: (fn: (p: Page) => Page) => void }) {
+function PageSettings({ page, pages, patchPage, device }: { page: Page; pages: Page[]; patchPage: (fn: (p: Page) => Page) => void; device: OnlinePhone | null }) {
   useLanguage();
   const [error, setError] = useState<{ message: string; columns: number; rows: number } | null>(null);
   useEffect(() => setError(null), [page.id]);
@@ -601,7 +622,17 @@ function PageSettings({ page, pages, patchPage }: { page: Page; pages: Page[]; p
       .map((p) => ({ value: p.id, label: p.name || p.id })),
   ];
 
+  // with a paired device previewed, the grid controls edit that device's own grid for this screen
+  const own = deviceGrid(page, device?.id);
+  const grid: GridSize = own ?? page;
+  const fit = deviceFit(page, device?.id);
+
   const setGrid = (columns: number, rows: number) => {
+    if (device) {
+      setError(null);
+      patchPage((p) => setDeviceGrid(p, device.id, { columns, rows }));
+      return;
+    }
     const res = resizeGrid(page, columns, rows);
     if (res.ok) {
       setError(null);
@@ -629,15 +660,30 @@ function PageSettings({ page, pages, patchPage }: { page: Page; pages: Page[]; p
       <Field label={t("Screen name")} id="p-name">
         <Input id="p-name" value={page.name} onChange={(e) => patchPage((p) => ({ ...p, name: e.target.value }))} />
       </Field>
+      {device && (
+        <div className="flex flex-col gap-2 rounded-xl border border-primary/40 bg-primary/5 p-3" data-testid="device-grid">
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-[13px] font-medium">{t("Grid on {name}", { name: device.name })}</p>
+            {own && <Button size="xs" variant="secondary" onClick={() => patchPage((p) => setDeviceGrid(p, device.id, null))}>{t("Reset to {cols} × {rows}", { cols: page.columns, rows: page.rows })}</Button>}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {own
+              ? t("Only this device uses this grid. Other screens keep {cols} × {rows}.", { cols: page.columns, rows: page.rows })
+              : t("This device follows the screen's grid. Change it here to give it its own.")}
+          </p>
+          {fit.moved > 0 && <p className="text-xs text-muted-foreground">{t("Tiles moved or resized to fit: {n}", { n: fit.moved })}</p>}
+          {fit.hidden > 0 && <Alert tone="warning">{t("Tiles with no room, hidden on this device: {n}", { n: fit.hidden })}</Alert>}
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
-        <GridStepper id="p-cols" label={t("Columns")} value={page.columns} min={1} max={12} onChange={(v) => setGrid(v, page.rows)} />
-        <GridStepper id="p-rows" label={t("Rows")} value={page.rows} min={1} max={8} onChange={(v) => setGrid(page.columns, v)} />
+        <GridStepper id="p-cols" label={t("Columns")} value={grid.columns} min={1} max={12} onChange={(v) => setGrid(v, grid.rows)} />
+        <GridStepper id="p-rows" label={t("Rows")} value={grid.rows} min={1} max={8} onChange={(v) => setGrid(grid.columns, v)} />
       </div>
       <div>
         <p className="mb-1.5 text-[13px] font-medium">{t("Grid presets")}</p>
         <div className="flex flex-wrap gap-1.5">
           {GRID_PRESETS.map((g) => {
-            const on = g.columns === page.columns && g.rows === page.rows;
+            const on = g.columns === grid.columns && g.rows === grid.rows;
             return (
               <button
                 key={g.label}

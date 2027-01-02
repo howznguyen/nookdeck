@@ -87,6 +87,7 @@ import { ERR_DISABLED, ERR_MISSING, ERR_NOT_GRANTED } from "./plugins/types";
 import type { SourceDeps } from "./plugins/sources";
 import { forbiddenPage, pickLanguage, wantsPage } from "./forbidden-page";
 import { layoutFrames, unusualClose } from "./ws-frames";
+import { dropDeviceGrids, moveDeviceGrids, resolveLayout } from "../web/shared/device-grid";
 import { DropLog, buildReport, windowsVersion } from "./report";
 import { VisitorLog, plainIp } from "./visitors";
 import { homedir, hostname as osHostname, release as osRelease, userInfo } from "node:os";
@@ -317,12 +318,46 @@ export async function startServer(opts: StartOptions = {}) {
   };
   let layoutAssets: Record<string, any> = await icons.layoutAssets(layout).catch(() => ({}));
   /** The layout and its icons as WebSocket messages (big icon maps go in parts first: see ws-frames.ts). */
-  const sendLayout = (ws: ServerWebSocket<WsData>) => { try { for (const f of layoutFrames(layout, layoutAssets)) ws.send(f); } catch {} };
-  const broadcastLayout = () => { const frames = layoutFrames(layout, layoutAssets); for (const ws of sockets) { try { for (const f of frames) ws.send(f); } catch {} } syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); syncDisplaysNeed(); syncAutoIdleNeed(); syncAudioNeed(); };
+  /** Each device gets its own copy: its grid overrides applied, no device ids in it (web/shared/device-grid.ts). */
+  const framesFor = (deviceId: string | null | undefined) => layoutFrames(resolveLayout(layout, deviceId ?? undefined), layoutAssets);
+  const sendLayout = (ws: ServerWebSocket<WsData>) => { try { for (const f of framesFor(ws.data.deviceId)) ws.send(f); } catch {} };
+  const broadcastLayout = () => {
+    // without overrides every device gets the same messages, serialized once
+    const perDevice = layout.pages.some((p) => p.devices);
+    const built = new Map<string, string[]>();
+    for (const ws of sockets) {
+      const key = (perDevice && ws.data.deviceId) || "";
+      let frames = built.get(key);
+      if (!frames) built.set(key, (frames = framesFor(key || undefined)));
+      try { for (const f of frames) ws.send(f); } catch {}
+    }
+    syncOnAirNeed(); syncFrontAppNeed(); syncStatsNeed(); syncDisplaysNeed(); syncAutoIdleNeed(); syncAudioNeed(); };
   let catalogGz: Uint8Array | undefined;
   const sounds = opts.sounds ?? new SoundLibrary();
   const player = new SoundPlayer({ spawn: opts.soundSpawn, which: opts.soundWhich, onChange: (ids) => broadcast({ type: "sounds-playing", ids }) });
   const history = new LayoutHistory(opts.layoutHistoryDir);
+  // layout writes run one at a time, so none is built from a layout another is about to replace
+  let layoutChain: Promise<unknown> = Promise.resolve();
+  const withLayoutLock = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = layoutChain.then(fn, fn);
+    layoutChain = run.catch(() => {});
+    return run;
+  };
+  /** Devices forgotten since the start: a stale management tab or an undo must not bring their grid overrides back. */
+  const forgotten = new Set<string>();
+  /** Saves `next` as the layout in force and tells everyone. Call inside withLayoutLock. */
+  const commitLayout = async (next: Layout): Promise<void> => {
+    await saveLayout(next);
+    layout = next;
+    setLanguage(layout.theme?.language);
+    syncHass();
+    pluginRuntime.setLayout(layout);
+    await history.push(next).catch((e) => console.error("layout history", e));
+    layoutAssets = await layoutAssetsAll(layout);
+    broadcastLayout();
+    void pushWeather();
+    rules.tick();
+  };
   // the layout in force is always the newest history entry (so the first undo has something to go back to)
   await history.push(layout).catch(() => {});
   const sockets = new Set<ServerWebSocket<WsData>>();
@@ -588,6 +623,14 @@ export async function startServer(opts: StartOptions = {}) {
         ws.close(4403, "revoked");
       }
     }
+    if (gone.length) {
+      for (const d of gone) forgotten.add(d.id);
+      // the device is already forgotten: a layout that cannot be written must not make that look like a failure
+      await withLayoutLock(async () => {
+        const next = dropDeviceGrids(layout, gone.map((d) => d.id));
+        if (next !== layout) await commitLayout(validateLayout(next));
+      }).catch((e) => console.error("forget device: layout", e));
+    }
     return gone.length > 0;
   };
   const androidUsb = (): AndroidUsb => (usbSetup ??= new AndroidUsb({
@@ -595,7 +638,17 @@ export async function startServer(opts: StartOptions = {}) {
     os: osId(platform.id),
     port: server.port as number,
     agentVersion: aboutInfo().version,
-    pairTrusted: (name, serial, undo) => pairing.pairTrusted(name, serial, undo),
+    pairTrusted: async (name, serial, undo) => {
+      const before = (await loadDevices()).filter((d) => d.usbSerial === serial);
+      const paired = await pairing.pairTrusted(name, serial, undo);
+      // the same phone set up again gets a new id: its grid overrides follow it
+      await withLayoutLock(async () => {
+        const next = before.reduce((l, d) => moveDeviceGrids(l, d.id, paired.deviceId), layout);
+        for (const d of before) forgotten.add(d.id);
+        if (next !== layout) await commitLayout(validateLayout(next));
+      }).catch((e) => console.error("usb setup: layout", e));
+      return paired;
+    },
     usbSerials: async () => (await loadDevices()).flatMap((d) => (d.usbSerial ? [d.usbSerial] : [])),
     lanUrls: async () => (await pairingInfo()).addresses.filter((a) => a.kind === "lan").map((a) => `http://${a.host}:${server.port}`).slice(0, 4),
     computerName: () => (opts.hostName ?? localHostName)(),
@@ -1150,16 +1203,23 @@ export async function startServer(opts: StartOptions = {}) {
       if (path === "/api/layout/undo" && req.method === "POST") {
         const denied = await guardLocal(server, req);
         if (denied) return denied;
-        const prev = await history.undo();
-        if (!prev) return json({ error: "nothing to undo" }, 409);
-        await saveLayout(prev);
-        layout = prev;
-        setLanguage(layout.theme?.language);
-        syncHass();
-        pluginRuntime.setLayout(layout);
-        layoutAssets = await layoutAssetsAll(layout);
-        broadcastLayout();
-        return json({ ok: true, layout });
+        return withLayoutLock(async () => {
+          let prev: Layout | null;
+          // an entry that only differs by a forgotten device's grid is the layout in force: go one further
+          do {
+            prev = await history.undo();
+            if (prev) prev = dropDeviceGrids(prev, forgotten);
+          } while (prev && forgotten.size && JSON.stringify(prev) === JSON.stringify(layout));
+          if (!prev) return json({ error: "nothing to undo" }, 409);
+          await saveLayout(prev);
+          layout = prev;
+          setLanguage(layout.theme?.language);
+          syncHass();
+          pluginRuntime.setLayout(layout);
+          layoutAssets = await layoutAssetsAll(layout);
+          broadcastLayout();
+          return json({ ok: true, layout });
+        });
       }
 
       if (path === "/api/layout") {
@@ -1170,16 +1230,7 @@ export async function startServer(opts: StartOptions = {}) {
           const body = await readBody(req);
           let next: Layout;
           try { next = validateLayout(body); } catch (err: any) { return json({ error: err?.message ?? String(err) }, 400); }
-          await saveLayout(next);
-          layout = next;
-          setLanguage(layout.theme?.language);
-          syncHass();
-          pluginRuntime.setLayout(layout);
-          await history.push(next).catch((e) => console.error("layout history", e));
-          layoutAssets = await layoutAssetsAll(layout);
-          broadcastLayout();
-          void pushWeather();
-          rules.tick();
+          await withLayoutLock(() => commitLayout(dropDeviceGrids(next, forgotten)));
           return json({ ok: true });
         }
         return json({ error: "method not allowed" }, 405);
@@ -1425,16 +1476,18 @@ export async function startServer(opts: StartOptions = {}) {
           if (tid && sub === "apply" && req.method === "POST") {
             const id = decodeURIComponent(tid);
             const body = (await readBody(req).catch(() => null)) ?? {};
-            const r = themeStore.resolveApply(id, body, layout.theme?.source); // an empty body re-applies the same variant / auto pair / options
-            const previous = layout.theme ?? null; // the whole previous theme object: PUT it back as layout.theme to undo
-            const next: Layout = validateLayout({ ...layout, theme: applyLook(layout.theme, r.look, r.source, r.auto) });
-            await saveLayout(next);
-            layout = next;
-            setLanguage(layout.theme?.language);
-            await history.push(next).catch((e) => console.error("layout history", e));
-            layoutAssets = await layoutAssetsAll(layout);
-            broadcastLayout();
-            return json({ ok: true, theme: layout.theme, previous, source: r.source });
+            return await withLayoutLock(async () => {
+              const r = themeStore.resolveApply(id, body, layout.theme?.source); // an empty body re-applies the same variant / auto pair / options
+              const previous = layout.theme ?? null; // the whole previous theme object: PUT it back as layout.theme to undo
+              const next: Layout = validateLayout({ ...layout, theme: applyLook(layout.theme, r.look, r.source, r.auto) });
+              await saveLayout(next);
+              layout = next;
+              setLanguage(layout.theme?.language);
+              await history.push(next).catch((e) => console.error("layout history", e));
+              layoutAssets = await layoutAssetsAll(layout);
+              broadcastLayout();
+              return json({ ok: true, theme: layout.theme, previous, source: r.source });
+            });
           }
           if (tid && sub === "fork" && req.method === "POST") {
             // "Edit as a copy": the look in force from this pack (variant and options as applied, or the body's) becomes a local one-variant pack

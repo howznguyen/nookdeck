@@ -439,6 +439,8 @@ export interface Page {
   items: Item[];
   /** A partial look for this screen only (same fields as the theme's look). */
   theme?: Partial<ThemeLook>;
+  /** This screen's grid on one paired device, by device id; missing = columns x rows. */
+  devices?: Record<string, { columns: number; rows: number }>;
 }
 
 export interface Layout {

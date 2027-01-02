@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/knowns/input";
 import { Tooltip } from "@/components/ui/knowns/tooltip";
 import { AUTO, CUSTOM_MAX, CUSTOM_MIN, DEVICE_PREFIX, SCREEN_PRESETS, pairedPhones, resolveScreen, useScreenSize, type OnlinePhone } from "@/lib/screen-size";
 import { gridCellSize, recommendGrid } from "@shared/grid";
+import { resolveLayout } from "@shared/device-grid";
 import { t, useLanguage } from "@/lib/i18n";
 import { previewPluginData } from "@/lib/plugin-ui";
 import type { PluginInfo } from "@/types";
@@ -99,7 +100,7 @@ export function usePreviewOrientation(themeOrientation: string | undefined): [Or
  * The real phone deck in an iframe inside a device frame, scaled to fit. Driven by postMessage:
  * we send {type:"pd-preview", layout, pageId, selectedId}; the deck answers pd-ready / pd-select / pd-page.
  */
-export function PhonePreview({ layout, override, ghost, controller, pageId, selectedId, orientation, onOrientation, onSelect, onMove, onResize, onPage, onEditGrid, onApplyGrid, dimLevel }: {
+export function PhonePreview({ layout, override, ghost, controller, pageId, selectedId, orientation, onOrientation, onSelect, onMove, onResize, onPage, onEditGrid, onApplyGrid, onDevice, dimLevel }: {
   layout: Layout;
   /** Tentative layout to draw instead of `layout` (live drag preview). */
   override?: Layout | null;
@@ -118,6 +119,8 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
   onEditGrid?: () => void;
   /** Apply the recommended columns x rows grid to the current page in one click. */
   onApplyGrid?: (columns: number, rows: number) => void;
+  /** The paired device being previewed (its screen size is picked), or null for auto, a preset or a custom size. */
+  onDevice?: (device: OnlinePhone | null) => void;
   /** Draws a black overlay (0..0.9) over the screen, to see what dimming looks like. */
   dimLevel?: number;
 }) {
@@ -126,7 +129,13 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [avail, setAvail] = useState<[number, number]>([0, 0]);
-  const base = override ?? layout;
+  const [size, setSize] = useScreenSize();
+  const phones = useKnownPhones();
+  const device = phones.find((p) => DEVICE_PREFIX + p.id === size.preset) ?? null;
+  useEffect(() => onDevice?.(device), [device, onDevice]);
+  // a picked device sees its own grid, as the agent would send it (unsaved edits included)
+  const draft = override ?? layout;
+  const base = useMemo(() => (device ? resolveLayout(draft, device.id) : draft), [draft, device]);
   const assets = usePreviewAssets(base);
   const shown = useMemo(() => (Object.keys(assets).length ? { ...base, assets: { ...(base.assets ?? {}), ...assets } } : base), [base, assets]);
   // The installed plugins: their sample data is what plugin tiles show here (never invented values).
@@ -214,8 +223,6 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
     };
   }, [controller]);
 
-  const [size, setSize] = useScreenSize();
-  const phones = useKnownPhones();
   const shownSize = resolveScreen(size, phones);
   const autoPhone = phones.find((p) => p.online !== false) ?? phones[0];
   const [lw, lh] = [Math.max(shownSize.w, shownSize.h), Math.min(shownSize.w, shownSize.h)];
@@ -358,7 +365,7 @@ export function PhonePreview({ layout, override, ghost, controller, pageId, sele
           onApplyGrid ? (
             <Tooltip
               content={t("Apply {cols} × {rows} grid (~{px} px cells)", { cols: recommended.columns, rows: recommended.rows, px: recommended.cellPx })}
-              description={t("Fits {w} × {h} cleanly without cramped tiles", { w, h })}
+              description={device ? t("Only on {name}", { name: device.name }) : t("Fits {w} × {h} cleanly without cramped tiles", { w, h })}
             >
               <Badge
                 shape="pill"
