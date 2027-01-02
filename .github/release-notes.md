@@ -1,3 +1,11 @@
+## Nookdeck 0.8.2
+
+Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
+
+### New
+
+- **Per-device grid for paired screens (#28, step 2).** Each paired phone or tablet can now give a screen its own `columns x rows` grid in `layout.json` (`page.devices`, keyed by device id) without changing what other screens show. Pick a paired device in the editor's **Screen size** picker to edit its own grid, presets and the **Recommended** chip, and **Reset to C × R** to go back to the screen's grid; the **Devices** tab lists each device's own grids and can clear them. With no override a screen keeps its own grid, so existing setups look the same. The agent resolves each device's layout server-side (other paired device ids are never sent to a phone), tiles that do not fit a smaller grid are reflowed or shrunk in that device's copy only, and forgetting a device removes its overrides.
+
 ## Nookdeck 0.8.1
 
 Upgrading: use **Install and restart** in the app, run the install command below again, or `nookdeck update`.
