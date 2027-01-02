@@ -8,6 +8,7 @@ import "./compat";
 import { join } from "node:path";
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import { ICON_ALIASES } from "../web/shared/icons";
+import type { DeviceGrids } from "../web/shared/device-grid";
 import { macroSteps, pushOptions, validateRules, weatherOptions, type MacroStep, type PushOptions, type Rule, type WeatherOptions } from "./automation";
 import { isValidIpv4, normalizeMac } from "./wol";
 export type { MacroStep, PushOptions, Rule, WeatherOptions } from "./automation";
@@ -411,6 +412,8 @@ export interface Page {
   columns: number; // 1-12
   rows: number;    // 1-8
   items: Item[];
+  /** This page's grid on one paired device (key = device id); without one the device shows columns x rows (web/shared/device-grid.ts). */
+  devices?: DeviceGrids;
 }
 
 export const MAX_COLUMNS = 12;
@@ -1303,6 +1306,17 @@ function validateAction(a: any, where: string): Action {
   }
 }
 
+/** Any non-empty device id is accepted: validation never reads devices.json. */
+function deviceGrids(v: unknown, where: string): DeviceGrids | undefined {
+  if (v === undefined || v === null) return undefined;
+  const entries = Object.entries(obj(v, where)).map(([id, g]) => {
+    if (!id) throw new Error(`${where} keys must be device ids`);
+    const grid = obj(g, `${where}.${id}`);
+    return [id, { columns: num(grid.columns, `${where}.${id}.columns`, 1, MAX_COLUMNS), rows: num(grid.rows, `${where}.${id}.rows`, 1, MAX_ROWS) }] as const;
+  });
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
 /** Validates untrusted layout JSON and returns a normalized copy. Throws with a readable message. */
 export function validateLayout(raw: any): Layout {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.pages)) throw new Error("layout.pages must be an array");
@@ -1409,6 +1423,7 @@ export function validateLayout(raw: any): Layout {
     });
     const placed = placeItems(items, columns, rows, `page "${id}"`);
     const pageLook = p.theme === undefined || p.theme === null ? undefined : validateLook(p.theme, `${where}.theme`);
+    const devices = deviceGrids(p.devices, `${where}.devices`);
     return {
       id,
       name: str(p.name ?? id, `${where}.name`),
@@ -1417,6 +1432,7 @@ export function validateLayout(raw: any): Layout {
       rows: placed.rows,
       items: placed.items,
       ...(pageLook && Object.keys(pageLook).length ? { theme: pageLook } : {}),
+      ...(devices ? { devices } : {}),
     };
   });
   // Resolve optional parent page references (only non-empty string referencing another existing page, never self).
